@@ -272,7 +272,7 @@
   function merAci(s) { return MER.f0 - s * MER.d; }
   function merY(s) { return 0.2 * (s + 1); }     // s = 0 ilk basamak (0.2), s = 89 lamba odası tabanı (18.0)
   function merR(y) { return duvarR(y) - 0.47; }  // yürüme çizgisi
-  var ACIK = { s0: 77.4, s1: 88.5, r0: 1.0 };   // lamba odası tabanındaki merdiven ağzı (s aralığı, iç yarıçap)
+  var ACIK = { s0: 77.4, s1: 88.5, r0: 1.2 };   // lamba odası tabanındaki merdiven ağzı (s aralığı, iç yarıçap; ROTUS5: 1.0 -> 1.2, halka yürünebilsin)
   ACIK.a0 = merAci(ACIK.s1); ACIK.a1 = merAci(ACIK.s0); // a0 -> a1 pozitif yönde
   var KUYU = { x: 0, z: 0.42, h: 0.38 };          // ağırlık kuyusu (kare demir kafes) — merkez ve yarı genişlik
   var AGR = { x: 0.1, z: 0.62 };                  // ağırlık + zincir
@@ -406,6 +406,9 @@
     })();
 
     // merdiven: 89 dökme demir basamak (duvardan konsol), iç kenarda korkuluk, altta helis kiriş
+    // ROTUS5: lamba odası ağzı daraldı (ACIK.r0 1.2); döşemeyi kesen son basamakların korkuluğu (s ≳ 83.5, y + 0.92 > 17.85)
+    // ağzın içinde kalsın diye s 80.5..83.5 arasında yumuşakça r = 1.235'e açılır (tırmanan gövdesi r ≥ 1.26).
+    function korR(s) { var b = duvarR(merY(s)) - MER.gen + 0.04; return b + Math.max(0, 1.235 - b) * sstep(80.5, 83.5, s); }
     (function () {
       for (var i = 0; i < MER.N; i++) {
         var y = merY(i), rw = duvarR(y), r0 = rw - MER.gen, a0 = merAci(i + 0.5), a1 = merAci(i - 0.5);
@@ -415,12 +418,12 @@
         // duvara gömülü konsol
         if (i % 2 === 0) BV.ekle(cubuk(P(rw - 0.02, am, y - 0.05), P(rw - 0.45, am, y - 0.05), 0.04, 0.05), null, 0x1e201f);
         // korkuluk dikmesi
-        BV.ekle(new T.BoxGeometry(0.02, 0.92, 0.02), MX(Math.sin(am) * (r0 + 0.04), y + 0.46, Math.cos(am) * (r0 + 0.04), 0, am, 0), 0x1f2221);
+        BV.ekle(new T.BoxGeometry(0.02, 0.92, 0.02), MX(Math.sin(am) * korR(i), y + 0.46, Math.cos(am) * korR(i), 0, am, 0), 0x1f2221);
       }
       // korkuluk küpeştesi ve iç helis kiriş (tüp)
       var pts = [], pts2 = [];
       for (var s = -0.5; s <= MER.N - 0.5 + 1e-6; s += 0.5) {
-        var yy = merY(s), rr = duvarR(yy) - MER.gen + 0.04;
+        var yy = merY(s), rr = korR(s);
         pts.push(P(rr, merAci(s), yy + 0.92)); pts2.push(P(rr - 0.02, merAci(s), yy - 0.12));
       }
       BV.ekle(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 180, 0.024, 4, false), null, 0x3a2414);
@@ -1137,24 +1140,74 @@
       var dx = x - cx, dz = z - cz, t = dx * Math.cos(a) - dz * Math.sin(a), n = dx * Math.sin(a) + dz * Math.cos(a);
       return Math.abs(t) < w / 2 + m && Math.abs(n) < d / 2 + m;
     }
-    K.zemin = function (wx, wz) {
-      var x = wx - OX, z = wz, r = Math.hypot(x, z), f = Math.atan2(x, z);
-      if (K.kat === 'lamba') {
-        if (r > LRI - MARJ) return null;
-        if (r < 0.36 + MARJ) return null; // mercek kaidesi
-        if (r > ACIK.r0 - MARJ && aciArada(f, ACIK.a0 - MARJ / Math.max(r, 0.5), ACIK.a1 + MARJ / Math.max(r, 0.5))) return null;
-        if (x > MEK.x0 - MARJ && x < MEK.x1 + MARJ && z > MEK.z0 - MARJ && z < MEK.z1 + 0.06 + MARJ) return null; // mekanizma + kol
-        if (dikdortgen(KASA_C.x, KASA_C.z, KASA.a, KASA.w, KASA.d, x, z, MARJ)) return null;
-        if (dikdortgen(MASA_C.x, MASA_C.z, MASA.a, MASA.w, MASA.d, x, z, MARJ)) return null;
-        return LY0;
+    // ROTUS5 #6: Eski lamba katı maskesi oyunun denetleyicisiyle birlikte yürünemez çıkıyordu: denetleyici her alt adımda
+    // X ve Z'yi ayrı dener ve hareket yönünde 0.28 m ileriyi de yoklar (oyun.js adimDene). Merdiven ağzı ile mercek
+    // kaidesi arasındaki şerit 0.20 m (0.58..0.78) idi; çapraz (KD) kesimde iki eksen de şeritten çıkıp oyuncu kilitleniyordu.
+    // Şimdi: (1) merdiven ağzının iç kenarı 1.0 -> ACIK.r0 = 1.2 (tırmanan, kule.merdiven yolunda r ≈ 1.48..1.52, gövdesi
+    // r ≥ 1.24: ağız hâlâ onu açıkta bırakır); (2) payılar küçük ve nesneye göre (kaide/tabla 0.48 + 0.12, parapet iç yüzü
+    // - 0.10, eşyalar + 0.10, ağız korkuluğu + 0.10, merdivenin geldiği açık uçta 0.04); (3) maske 5 cm ızgarada bir kez
+    // hesaplanır, 0.10 m'lik açma (aşınma + genişleme) ile şeritler/kıymıklar silinir ve yalnız ana bileşen (lamba katında
+    // merdivenUst'ten, zemin katta girişten ulaşılan) bırakılır. Kat yüksekliği tek (0 ya da 18) olduğundan dönüş değeri sabit.
+    var ZP = { ic: 0.6, dis: 0.10, esya: 0.05, agiz: 0.10, agizUc: 0.04 };
+    function zeminHam(kat, x, z) { // yerel koordinat; true = yürünebilir (ham kurallar)
+      var r = Math.hypot(x, z), f = Math.atan2(x, z);
+      if (kat === 'lamba') {
+        if (r > LRI - ZP.dis) return false;
+        if (r < ZP.ic) return false; // mercek kaidesi / döner tabla (0.48) / mercek (0.57, omuz hizası)
+        if (r > ACIK.r0 - 0.03 - ZP.agiz && aciArada(f, ACIK.a0 - ZP.agizUc / Math.max(r, 0.5), ACIK.a1 + ZP.agiz / Math.max(r, 0.5))) return false;
+        if (x > MEK.x0 - ZP.esya && x < MEK.x1 + ZP.esya && z > MEK.z0 - ZP.esya && z < MEK.z1 + 0.06 + ZP.esya) return false; // mekanizma + kol
+        if (dikdortgen(KASA_C.x, KASA_C.z, KASA.a, KASA.w, KASA.d, x, z, ZP.esya)) return false;
+        if (dikdortgen(MASA_C.x, MASA_C.z, MASA.a, MASA.w, MASA.d, x, z, ZP.esya)) return false;
+        return true;
       }
-      if (r > duvarR(0) - MARJ) return null;
-      if (Math.abs(x - KUYU.x) < KUYU.h + MARJ && Math.abs(z - KUYU.z) < KUYU.h + MARJ) return null;
+      if (r > duvarR(0) - MARJ) return false;
+      if (Math.abs(x - KUYU.x) < KUYU.h + MARJ && Math.abs(z - KUYU.z) < KUYU.h + MARJ) return false;
       // merdivenin alçak kısmı (başın çarpacağı yerler): s -0.5 .. 9.5
-      if (r > duvarR(0) - MER.gen - MARJ && aciArada(f, merAci(9.6), merAci(-0.5) + MARJ / 1.8)) return null;
-      for (var i = 0; i < ENGEL0.length; i++) { var e = ENGEL0[i]; if (Math.hypot(x - e.x, z - e.z) < e.r + MARJ * 0.8) return null; }
-      return 0;
+      if (r > duvarR(0) - MER.gen - MARJ && aciArada(f, merAci(9.6), merAci(-0.5) + MARJ / 1.8)) return false;
+      for (var i = 0; i < ENGEL0.length; i++) { var e = ENGEL0[i]; if (Math.hypot(x - e.x, z - e.z) < e.r + MARJ * 0.8) return false; }
+      return true;
+    }
+    var ZG = { S: 0.05, R: 2.45 }; ZG.n = Math.round(2 * ZG.R / ZG.S) + 1;
+    function zeminIzgara(kat, tohum) {
+      var n = ZG.n, S = ZG.S, R = ZG.R, A = new Uint8Array(n * n), i, j, k;
+      for (j = 0; j < n; j++) for (i = 0; i < n; i++) A[j * n + i] = zeminHam(kat, -R + i * S, -R + j * S) ? 1 : 0;
+      // açma: disk yarıçapı 2 hücre (0.10 m) — daha dar şeritler ve tek hücrelik kıymıklar gider
+      var D = [], rr = 2; for (j = -rr; j <= rr; j++) for (i = -rr; i <= rr; i++) if (i * i + j * j <= rr * rr + 0.01) D.push([i, j]);
+      function morf(src, asin) {
+        var out = new Uint8Array(n * n);
+        for (var jj = 0; jj < n; jj++) for (var ii = 0; ii < n; ii++) {
+          var v = asin ? 1 : 0;
+          for (var q = 0; q < D.length; q++) {
+            var a = ii + D[q][0], b = jj + D[q][1], w = (a < 0 || b < 0 || a >= n || b >= n) ? 0 : src[b * n + a];
+            if (asin && !w) { v = 0; break; } if (!asin && w) { v = 1; break; }
+          }
+          out[jj * n + ii] = v;
+        }
+        return out;
+      }
+      var B = morf(morf(A, true), false);
+      for (k = 0; k < n * n; k++) B[k] = B[k] & A[k];
+      // ana bileşen
+      var si = Math.round((tohum.x + R) / S), sj = Math.round((tohum.z + R) / S), C = new Uint8Array(n * n), yig = [];
+      if (B[sj * n + si]) { C[sj * n + si] = 1; yig.push(sj * n + si); }
+      while (yig.length) {
+        var c = yig.pop(), ci = c % n, cj = (c / n) | 0;
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var a = ci + d[0], b = cj + d[1]; if (a < 0 || b < 0 || a >= n || b >= n) return; var kk = b * n + a; if (B[kk] && !C[kk]) { C[kk] = 1; yig.push(kk); } });
+      }
+      return C;
+    }
+    var ZGR = {
+      lamba: zeminIzgara('lamba', P(1.12, ustA, 0)),
+      zemin: zeminIzgara('zemin', { x: 0, z: 1.5 })
     };
+    K.zemin = function (wx, wz) {
+      var x = wx - OX, z = wz;
+      var i = Math.round((x + ZG.R) / ZG.S), j = Math.round((z + ZG.R) / ZG.S);
+      if (i < 0 || j < 0 || i >= ZG.n || j >= ZG.n) return null;
+      if (!ZGR[K.kat === 'lamba' ? 'lamba' : 'zemin'][j * ZG.n + i]) return null;
+      return K.kat === 'lamba' ? LY0 : 0;
+    };
+    K._zeminIzgara = function (kat) { return { S: ZG.S, R: ZG.R, n: ZG.n, ox: OX, h: kat === 'lamba' ? LY0 : 0, maske: ZGR[kat === 'lamba' ? 'lamba' : 'zemin'] }; };
     K.setKat = function (k) { K.kat = (k === 'lamba') ? 'lamba' : 'zemin'; };
 
     /* ---------- API ---------- */

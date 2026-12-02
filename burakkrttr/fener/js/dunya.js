@@ -54,6 +54,21 @@
     { x0: 5.67, x1: 5.94, y: 1.42 },
     { x0: 5.94, x1: 6.30, y: 1.04 }  // -> düz kaya ≈ 0.645 (inisAlt 6.4)
   ];
+  // İniş el merdiveni (ROTUS5 #2): inisUst (5.3, 2.2, 30.8) -> inisAlt (6.4, ≈0.65, 30.8) doğrultusuna paralel.
+  // ust/alt = basamak çubuklarının üst yüzeyinden geçen çizginin uçları (ayak buraya basar); n = merdiven yüzü normali
+  // (dışa/yukarı, tırmanan bunun tersine bakar); yon = merdivene dönük duruşun Y açısı (oyunun atan2(dx, dz) kuralı).
+  var INIS_MERDIVEN = (function () {
+    var ux = 5.3, uy = 2.2, ax = 6.4, ay = 0.645, z = 30.8;
+    var L = Math.hypot(ax - ux, ay - uy), d = { x: (ax - ux) / L, y: (ay - uy) / L }, n = { x: -d.y, y: d.x };
+    if (n.y < 0) { n.x = -n.x; n.y = -n.y; }
+    var o = 0.16; // ray alt yüzü 0.13 (burunların üstü), çubuk üstü 0.16
+    var s0 = (uy + o * n.y - 2.2) / (-d.y); // tepe: çubuk çizgisi iskele yüksekliğinde
+    var s1 = (uy + o * n.y - 0.66) / (-d.y);   // ayak: düz kaya üstü ≈ 0.66
+    function P(s) { return { x: +(ux + d.x * s + n.x * o).toFixed(3), y: +(uy + d.y * s + n.y * o).toFixed(3), z: z }; }
+    var b = [], adim = 0.28, Lm = s1 - s0;
+    for (var k = 1; k * adim < Lm - 0.12; k++) b.push(P(s0 + k * adim));
+    return { ust: P(s0), alt: P(s1), z: z, d: d, n: n, yari: 0.22, adim: adim, basamaklar: b, yon: -Math.PI / 2 };
+  })();
   var PC = { x: 3, z: -2, rx: 15, rz: 11 };
 
   /* Yol (avludan iskele başına) */
@@ -931,12 +946,34 @@
         var sm = (sa + sb) / 2, p = yolNokta(sm), top = PLATO_Y - i * BAS_RISE;
         var len = sb - sa + 0.14, ry = Math.atan2(p.dx, p.dz);
         var r = rnd(i * 31);
-        BB.ekle(new T.BoxGeometry(1.95, 0.7, len), MX(p.x, top - 0.35, p.z, 0, ry, 0), function (col, X, Y, Z, nx2, ny2) {
+        var basRenk = function (col, X, Y, Z, nx2, ny2) {
           var n = vn(X * 2.5, Z * 2.5); var b = ny2 > 0.5 ? 0.52 : 0.2;
           col.setRGB(b + n * 0.08, b + n * 0.08, b * 0.94 + n * 0.07);
-        });
-        // ön kenar (hafif açık çizgi okunurluk için)
-        BB.ekle(new T.BoxGeometry(1.9, 0.04, 0.08), MX(p.x - p.dx * (len / 2 - 0.06), top + 0.005, p.z - p.dz * (len / 2 - 0.06), 0, ry, 0), 0x8d8f87);
+        };
+        if (i === BAS_N) {
+          // Son basamak = iskele başı sahanlığı (ROTUS5 #1). Eskiden yol yönünde döndürülmüş bir kutuydu ve
+          // iskelenin ilk tahtalarının ÜSTÜNE 0.25..0.47 m taşıyordu (aynı y = 2.2'de: z-çakışması, kirişlere gömülme).
+          // Şimdi: arka kenarı yola dik (önceki basamağın altına 7 cm girer, diğerleri gibi), ön kenarı iskelenin
+          // kıyı ucuna paralel ve tahtalardan 1 cm önde biten bir dörtgen prizma. Üst yüzey y = ISK.y = zemin().
+          var pa0 = yolNokta(sa), bcx = pa0.x - pa0.dx * 0.07, bcz = pa0.z - pa0.dz * 0.07;
+          var rx0 = pa0.dz * 0.975, rz0 = -pa0.dx * 0.975, ZF = ISK.z0 - 0.01;
+          var kose = function (sg) { var x0 = bcx + rx0 * sg, z0 = bcz + rz0 * sg, k = (ZF - z0) / pa0.dz; return { bx: x0, bz: z0, fx: x0 + pa0.dx * k, fz: ZF }; };
+          var KR = kose(1), KL = kose(-1);
+          var sg = new T.BoxGeometry(1, 0.7, 1, 2, 1, 3), sp = sg.attributes.position;
+          for (var vi = 0; vi < sp.count; vi++) {
+            var u = sp.getX(vi) + 0.5, w = sp.getZ(vi) + 0.5; // u: sol->sağ, w: arka->ön
+            var xb = KL.bx + (KR.bx - KL.bx) * u, zb = KL.bz + (KR.bz - KL.bz) * u, xf = KL.fx + (KR.fx - KL.fx) * u, zf = ZF;
+            sp.setXYZ(vi, xb + (xf - xb) * w, top - 0.35 + sp.getY(vi), zb + (zf - zb) * w);
+          }
+          sg.computeVertexNormals();
+          BB.ekle(sg, null, basRenk);
+          BB.ekle(new T.BoxGeometry(1.9, 0.04, 0.08), MX(bcx + pa0.dx * 0.06, top + 0.005, bcz + pa0.dz * 0.06, 0, ry, 0), 0x8d8f87);
+          p = yolNokta(sa + 0.3); // kenar taşları sahanlığın yokuş tarafında kalsın, iskeleye taşmasın
+        } else {
+          BB.ekle(new T.BoxGeometry(1.95, 0.7, len), MX(p.x, top - 0.35, p.z, 0, ry, 0), basRenk);
+          // ön kenar (hafif açık çizgi okunurluk için)
+          BB.ekle(new T.BoxGeometry(1.9, 0.04, 0.08), MX(p.x - p.dx * (len / 2 - 0.06), top + 0.005, p.z - p.dz * (len / 2 - 0.06), 0, ry, 0), 0x8d8f87);
+        }
         // kenar taşları
         [-1, 1].forEach(function (s) {
           if (r() < 0.25) return;
@@ -1037,6 +1074,33 @@
       });
       // demir merdiven tutamağı
       BB.ekle(new T.TorusGeometry(0.18, 0.025, 4, 10, PI), MX(5.3, y + 0.02, 30.45, 0, PI / 2, 0), 0x202224);
+      // Demir el merdiveni (ROTUS5 #2): oyun inisUst -> inisAlt boyunca 'tirman' oynatıyor; merdiven tam bu
+      // doğrultuda, eğimi de aynı (1.1 m yatay / 1.5 m düşey, düşeyden ≈ 36°). Taş basamakların burunlarına oturur
+      // (raylar yol çizgisinin 0.13 m üstünde/dışında: burunlar en fazla 0.12 m çıkıntılı), tepesi iskele yanındaki
+      // taş sahanlığa iki lamayla bağlı, oradan iki düşey tutamak yükselir; ayağı düz kayada. zemin() değişmez.
+      (function () {
+        var M = INIS_MERDIVEN, d = M.d, n = M.n, zc = M.z;
+        var demir = function (col, X, Y, Z, nx, ny) { var k = 0.8 + 0.4 * vn(X * 7 + Z * 3, Y * 9); col.setRGB(0.36 * k, 0.26 * k, 0.2 * k); if (ny > 0.5) col.multiplyScalar(1.25); };
+        var rz = Math.atan2(d.x, -d.y); // z çevresinde: kutunun +y ekseni = -d (yukarı-geri), +x ekseni = n
+        [-1, 1].forEach(function (sg) {
+          var z = zc + sg * M.yari;
+          // ray: ust ve alt uçlar arası, ray merkezi = yüzey çizgisi - n*0.03
+          var ax = M.ust.x - n.x * 0.03, ay = M.ust.y - n.y * 0.03, bx = M.alt.x - n.x * 0.03, by = M.alt.y - n.y * 0.03;
+          var L = Math.hypot(bx - ax, by - ay) + 0.06;
+          BB.ekle(new T.BoxGeometry(0.06, L, 0.045), MX((ax + bx) / 2, (ay + by) / 2, z, 0, 0, rz), demir);
+          // tepe: düşey tutamak (sahanlığın dış kenarından 0.95 m yukarı) + üstte içe kıvrık kısa parça
+          var tx = M.ust.x - n.x * 0.03 + 0.005, tyb = M.ust.y - 0.05;
+          BB.ekle(new T.BoxGeometry(0.045, 0.95, 0.045), MX(tx, tyb + 0.475, z), demir);
+          BB.ekle(new T.BoxGeometry(0.2, 0.045, 0.045), MX(tx - 0.08, tyb + 0.95, z), demir);
+          // taşa bağlantı lamaları (sahanlık yüzüne) ve ayakta küçük taban pabucu
+          BB.ekle(new T.BoxGeometry(0.2, 0.012, 0.07), MX(5.38, ISK.y - 0.006, z), 0x2a2420);
+          BB.ekle(new T.BoxGeometry(0.12, 0.03, 0.09), MX(M.alt.x - n.x * 0.03 + 0.03, M.alt.y - n.y * 0.03 - 0.01, z), 0x2a2420);
+        });
+        // basamak çubukları
+        M.basamaklar.forEach(function (b) {
+          BB.ekle(new T.CylinderGeometry(0.019, 0.019, 2 * M.yari + 0.02, 6), MX(b.x - n.x * 0.012, b.y - n.y * 0.012, zc, PI / 2, 0, 0), demir);
+        });
+      })();
     })();
     var iskeleGlow = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xffb566, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.7 }));
     iskeleGlow.position.set(ISK.x - 1.15, ISK.y + 1.95, ISK.z1 - 0.3); iskeleGlow.scale.setScalar(1.6); root.add(iskeleGlow);
@@ -1894,6 +1958,9 @@
       baba: { x: BABA.x, y: ISK.y, z: BABA.z },
       inisUst: { x: 5.3, y: ISK.y, z: 30.8 },
       inisAlt: { x: 6.4, y: zemin(6.4, 30.8), z: 30.8 },
+      inisMerdiven: { ust: { x: INIS_MERDIVEN.ust.x, y: INIS_MERDIVEN.ust.y, z: INIS_MERDIVEN.ust.z }, alt: { x: INIS_MERDIVEN.alt.x, y: INIS_MERDIVEN.alt.y, z: INIS_MERDIVEN.alt.z },
+        yon: +INIS_MERDIVEN.yon.toFixed(4), normal: { x: +INIS_MERDIVEN.n.x.toFixed(4), y: +INIS_MERDIVEN.n.y.toFixed(4), z: 0 }, adim: INIS_MERDIVEN.adim,
+        basamaklar: INIS_MERDIVEN.basamaklar.map(function (b) { return { x: b.x, y: b.y, z: b.z }; }) },
       duzKaya: { x: DUZ.x, y: zemin(DUZ.x, DUZ.z), z: DUZ.z },
       siyahKaya: { x: SIYAH.x, y: SIYAH.y, z: SIYAH.z },
       halil: { x: HALIL.x, z: HALIL.z },
@@ -2077,5 +2144,5 @@
     return D;
   }
 
-  F.Dunya = { create: create, _ic: { araziH: araziH, zemin: zemin, zemin0: zemin0, platoR: platoR, yolQ: yolQ, BATI: BATI, batiYurur: batiYurur, cizgiQ: cizgiQ, cizgiH: cizgiH, BY: BY, BK: BKOL, koyH: koyH, koyXw: koyXw } };
+  F.Dunya = { create: create, _ic: { INIS_MERDIVEN: INIS_MERDIVEN, araziH: araziH, zemin: zemin, zemin0: zemin0, platoR: platoR, yolQ: yolQ, BATI: BATI, batiYurur: batiYurur, cizgiQ: cizgiQ, cizgiH: cizgiH, BY: BY, BK: BKOL, koyH: koyH, koyXw: koyXw } };
 })();

@@ -148,7 +148,7 @@
   const zamanla = (sn, fn) => { const z = { t: T + sn, fn }; zamanlayici.push(z); return z; };
   const tweenler = [];
   const tween = (sure, fn, bitince) => { const tw = { s: 0, sure, fn, bitince }; tweenler.push(tw); return tw; };
-  function hepsiniTemizle() { zamanlayici.length = 0; tweenler.length = 0; if (typeof YURUYEN !== 'undefined') { YURUYEN.clear(); DONEN.clear(); } }
+  function hepsiniTemizle() { zamanlayici.length = 0; tweenler.length = 0; if (bekci && bekci.root.rotation.x) bekci.root.rotation.x = 0; G.inisMerdiven = null; try { $('fade').style.transitionDuration = ''; } catch (e) {} if (typeof YURUYEN !== 'undefined') { YURUYEN.clear(); DONEN.clear(); } }
 
   /* ================= KARAKTERLER ================= */
   let bekci = null, halil = null, karakterHazir = false;
@@ -359,32 +359,72 @@
     try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
   }
   function kilitBirak() { if (kilitli()) { kendiBiraktik = true; try { document.exitPointerLock(); } catch (e) {} } }
+  // ROTUS5 #4: fare sıçrama süzgeci. Windows'ta Chrome/Edge işaretçi kilidi alınınca, odak değişince ya da imleç ekran
+  // kenarına vuracakken tek bir dev movementX/Y (yüzlerce px) verebiliyor → bakış bir karede 30-90° dönüyordu.
+  // Kurallar: kilit değişiminden / odaktan sonraki ilk olay yok sayılır; |d| > 150 px tek olay reddedilir (önceki kabul
+  // edilen olay da aynı yönde > 75 px ise gerçek hızlı savuruştur: 150'ye kırpılır); |d| > 40 px ve son 8 olayın
+  // ortancasının 6 katından büyük TEK olay reddedilir (ardından aynı yönde büyük bir olay daha gelirse savuruş sayılır).
+  const FARE = { atla: 1, gecmis: [], bekleyen: null, savurus: false, red: 0, kabul: 0 };
+  function fareSifirla() { FARE.atla = 1; FARE.gecmis.length = 0; FARE.bekleyen = null; FARE.savurus = false; }
+  function fareSuz(dx, dy) {
+    if (!isFinite(dx) || !isFinite(dy)) return null;
+    if (FARE.atla > 0) { FARE.atla--; FARE.red++; return null; }
+    const m = Math.max(Math.abs(dx), Math.abs(dy));
+    const g = FARE.gecmis, onc = g.length ? g[g.length - 1] : null;
+    const ayniYon = (a, b) => a && (a.dx * b.dx + a.dy * b.dy) > 0;
+    const cur = { dx, dy, m };
+    let kabul = true;
+    if (m > 150) {
+      if (onc && onc.m > 75 && ayniYon(onc, cur)) { const k = 150 / m; cur.dx = dx * k; cur.dy = dy * k; cur.m = 150; }
+      else kabul = false;
+    } else if (m > 40 && !(FARE.savurus && ayniYon(onc, cur))) {
+      const srt = g.map(e => e.m).sort((a, b) => a - b), ort = srt.length ? srt[srt.length >> 1] : 0;
+      if (srt.length >= 3 && m > 6 * Math.max(ort, 1)) {
+        // tek başına sıçrama mı, savuruşun başı mı? bir önceki reddedilen aynı yönde büyükse ikisi birden savuruştur:
+        // bekleyeni de uygula, savuruş bitene (olay < 20 px) dek aynı yöndeki büyük olayları kabul et
+        if (FARE.bekleyen && ayniYon(FARE.bekleyen, cur) && FARE.bekleyen.m > 40 && FARE.bekleyen.m <= 150) {
+          FARE.savurus = true; cur.dx += FARE.bekleyen.dx; cur.dy += FARE.bekleyen.dy; g.push(FARE.bekleyen);
+        } else kabul = false;
+      }
+    }
+    if (!kabul) { FARE.bekleyen = cur; FARE.red++; return null; }
+    if (m < 20) FARE.savurus = false;
+    FARE.bekleyen = null; FARE.kabul++;
+    g.push(cur); if (g.length > 8) g.shift();
+    return cur;
+  }
+  addEventListener('focus', fareSifirla); addEventListener('blur', fareSifirla);
   document.addEventListener('pointerlockchange', () => {
+    fareSifirla();
     if (kilitli()) { kilitEdinildi = true; kendiBiraktik = false; ipucuGuncelle(); return; }
     const kasitli = kendiBiraktik; kendiBiraktik = false; ipucuGuncelle();
     if (!kasitli && G.basladi && !G.duraklat && !sonPanelAcik()) duraklat(true);
   });
   document.addEventListener('pointerlockerror', () => {});
 
+  // sahnelenmiş çekim kamerayı tutuyorken bakış girdisi biriktirilmez (bırakınca görülen yönden devam edilir)
+  const bakisKilitli = () => !!(K.kadraj || K.sabit || K.film || K.bati || G.tirman || G.inisMerdiven || K.ust);
   function bakisDondur(dx, dy, carpan) {
-    if (K.kadraj || K.sabit) return; // sahnelenmiş kadrajda bakış kilitli
+    if (bakisKilitli()) return; // sahnelenmiş kadrajda bakış kilitli
     K.yaw -= dx * 0.0026 * hassasiyet * (carpan || 1);
     K.pitch = clamp(K.pitch + dy * 0.0022 * hassasiyet * (carpan || 1), icModu ? -0.15 : -0.3, icModu ? 0.8 : 1.2);
   }
   let surukle = false;
   canvas.addEventListener('mousedown', e => {
     if (!G.basladi || G.duraklat || e.button !== 0) return;
-    if (!kilitli()) { surukle = true; if (!PNL.acik) kilitIste(); }
+    if (!kilitli()) { if (!surukle) fareSifirla(); surukle = true; if (!PNL.acik) kilitIste(); }
   });
   addEventListener('mouseup', () => { surukle = false; });
   document.addEventListener('mousemove', e => {
     if (!G.basladi || G.duraklat) return;
-    if (kilitli() || surukle) bakisDondur(e.movementX || 0, e.movementY || 0);
+    if (!(kilitli() || surukle)) return;
+    const d = fareSuz(e.movementX || 0, e.movementY || 0);
+    if (d) bakisDondur(d.dx, d.dy);
   });
   // Kilitliyken tıklama: panelde "devam", halat oyununda "at"
   document.addEventListener('mousedown', e => {
     if (!kilitli() || G.duraklat || e.button !== 0) return;
-    if (PNL.acik) panelDevam(); else if (G.mini && G.mini.tip === 'halat') halatAt(); else if (G.mini && G.mini.tip === 'sarma') sarmaBas(); else if (G.mini && G.mini.tip === 'perde') perdeIndir('K'); else if (G.tirman) G.tirman.hiz = 3;
+    if (PNL.acik) panelDevam(); else if (G.mini && G.mini.tip === 'halat') halatAt(); else if (G.mini && G.mini.tip === 'sarma') sarmaBas(); else if (G.mini && G.mini.tip === 'perde') perdeIndir('K'); else if (G.tirman) merdivenGec();
   });
   document.addEventListener('wheel', e => { if (kilitli() && PNL.acik) $('panel').scrollTop += e.deltaY; }, { passive: true });
 
@@ -402,7 +442,7 @@
       return;
     }
     if (G.duraklat) return;
-    if (G.tirman && !PNL.acik) { G.tirman.hiz = 3; return; } // sahnelenmiş merdiven: herhangi bir tuş hızlandırır
+    if (G.tirman && !PNL.acik) { if (c === 'KeyE' || c === 'Enter' || c === 'NumpadEnter') merdivenGec(); return; } // sahnelenmiş merdiven: E/Enter geçer (ilk kezden sonra)
     if (c === 'KeyN') { $('notes').classList.toggle('open'); return; }
     if (c === 'KeyM') { sesDegistir(); return; }
     if (PNL.acik) {
@@ -452,14 +492,14 @@
   $('btnKos').addEventListener('click', () => { dokunKos = !dokunKos; $('btnKos').classList.toggle('aktif', dokunKos); });
   $('btnE').addEventListener('click', () => {
     if (G.duraklat) return;
-    if (G.tirman) { G.tirman.hiz = 3; return; }
+    if (G.tirman) { merdivenGec(); return; }
     if (G.mini && G.mini.tip === 'halat') halatAt(); else if (G.mini && G.mini.tip === 'sarma') sarmaBas(); else if (G.mini && G.mini.tip === 'perde') perdeIndir('K'); else etkiles('E');
   });
   // E düğmesini basılı tutmak (dokunmatik): ağırlığı çekerken
   let btnEBasili = false;
   $('btnE').addEventListener('pointerdown', () => { btnEBasili = true; });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('btnE').addEventListener(ev, () => { btnEBasili = false; }));
-  dokun.addEventListener('pointerdown', e => { if (G.tirman && e.pointerType !== 'mouse') G.tirman.hiz = 3; });
+  
 
   /* ================= KAMERA ================= */
   const K = { yaw: 0, pitch: 0.3, mesafe: 5, hedefMesafe: 5, sabit: null, rayKare: 0, rayMesafe: 99 };
@@ -657,7 +697,7 @@
     K.hedefMesafe = iyi.dist; K.sabitP = null;
   }
   function kadrajBirak() {
-    if (K.film && K.film.kule) { K.film = null; K.filmP = null; K.hedefMesafe = 2.3; K.pitch = Math.max(K.pitch, 0.3); return; }
+    if (K.film && K.film.kule) { filmdenDon(); K.hedefMesafe = 2.3; return; }
     if (!K.kadraj) return;
     K.kadraj = null; K.hedefMesafe = icModu ? (SET === 'kule' ? 2.3 : IC_MESAFE) : 5;
     // bekçinin arkasına dön (yumuşak geçiş: yaw/pitch doğrudan değil, birkaç karede)
@@ -728,9 +768,15 @@
     }
     const cp = Math.cos(K.pitch);
     _d.set(Math.sin(K.yaw) * cp, Math.sin(K.pitch), Math.cos(K.yaw) * cp);
+    // Panel kaydırması (ROTUS5 #3). Eskiden hedef (_h) yana kaydırılıyordu, kayma K.mesafe ile orantılıydı ve çarpışma
+    // ışını/örnekleri kaydırılmış hedeften çıkıyordu → ışın kayaya değince mesafe kısalıyor, kayma küçülüyor, ışın boşa
+    // çıkıyor, mesafe uzuyor… (geri besleme): düz kayada panel açıkken kamera 2.4↔4 m pompalıyor, görüş 3° sağa sola
+    // sallanıyordu. Şimdi çarpışma kaydırılmamış eksende hesaplanır; kayma sonra kameraya (yana öteleme) ve bakış noktasına
+    // eklenir. Kameranın yana ötelenmesi engelle sınırlanırsa (K.kayKam) kalan kısım bakış noktasına (çevirme) kalır.
+    let kayX = 0, kayZ = 0;
     if (Math.abs(K.panelK) > 0.002) { // ekran-sağı vektörü (kameradan hedefe bakarken): (-cos yaw, 0, sin yaw)
       const kay = K.panelK * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * K.mesafe;
-      _h.x += Math.cos(K.yaw) * kay; _h.z -= Math.sin(K.yaw) * kay;
+      kayX = Math.cos(K.yaw) * kay; kayZ = -Math.sin(K.yaw) * kay;
     }
     // çarpışma: zemin/deniz örnekleri + (seyrek) ışın
     let izin = K.hedefMesafe, izinD = K.hedefMesafe; K.neden = '';
@@ -776,10 +822,37 @@
     const r = G.ruzgar / 7;
     _c.copy(_h).addScaledVector(_d, K.mesafe);
     // sarsıntı: her kare rastgele sıçrama değil, yumuşak (≈9-13 Hz) gürültü
+    // rüzgâr salınımı ve sarsıntı kamerayı ve bakış noktasını BİRLİKTE öteler (ROTUS5 #3): görüş yönü dönmez, girdi yokken
+    // yaw sabit kalır (eskiden yalnız kamera oynuyordu, bakış noktası sabitti → görüş ±1° sağa sola dönüyordu)
     const sr = G.sars * 0.5;
-    _c.x += Math.sin(T * 1.3) * 0.05 * r + (Math.sin(T * 61.3) * 0.6 + Math.sin(T * 37.1 + 1.7) * 0.4) * sr;
-    _c.y += Math.sin(T * 0.9 + 1) * 0.04 * r + (Math.sin(T * 53.7 + 0.4) * 0.6 + Math.sin(T * 29.3 + 2.1) * 0.4) * sr;
-    _c.z += Math.cos(T * 1.1) * 0.04 * r + (Math.sin(T * 47.9 + 2.9) * 0.6 + Math.sin(T * 33.1 + 0.8) * 0.4) * sr * 0.6;
+    const swX = Math.sin(T * 1.3) * 0.05 * r + (Math.sin(T * 61.3) * 0.6 + Math.sin(T * 37.1 + 1.7) * 0.4) * sr;
+    const swY = Math.sin(T * 0.9 + 1) * 0.04 * r + (Math.sin(T * 53.7 + 0.4) * 0.6 + Math.sin(T * 29.3 + 2.1) * 0.4) * sr;
+    const swZ = Math.cos(T * 1.1) * 0.04 * r + (Math.sin(T * 47.9 + 2.9) * 0.6 + Math.sin(T * 33.1 + 0.8) * 0.4) * sr * 0.6;
+    _c.x += swX; _c.y += swY; _c.z += swZ;
+    // panel kayması: kamera yana ötelenebildiği kadar ötelenir (yol açık mı: zemin/deniz/oda/kule halkası + seyrek ışın)
+    const kayTop = Math.hypot(kayX, kayZ);
+    let kayIzin = 0;
+    if (kayTop > 0.01) {
+      const ux = kayX / kayTop, uz = kayZ / kayTop;
+      kayIzin = kayTop;
+      for (let s = 0.15; s <= kayTop + 1e-6; s += 0.15) {
+        const x = _c.x + ux * s, z = _c.z + uz * s, zz = zemin(x, z);
+        let kotu = zz != null && _c.y < zz + 0.3;
+        if (!kotu && !icModu && _c.y < denizY(x, z) + 0.3) kotu = true;
+        if (!kotu && icModu && !K.kadraj && !K.sabit) kotu = SET === 'kule' ? !kuleIcinde(x, z) : zz == null;
+        if (kotu) { kayIzin = Math.max(0, s - 0.2); break; }
+      }
+      if (!icModu && engeller.length && (K.rayKare % 2 === 1)) {
+        _kb.set(ux, 0, uz); ray.set(_c, _kb); ray.near = 0.05; ray.far = kayTop + 0.3;
+        let hit = null; try { hit = ray.intersectObjects(engeller, false)[0]; } catch (e) {}
+        K.kayRay = hit ? Math.max(0, hit.distance - 0.3) : 99;
+      }
+      if (!icModu && K.kayRay != null) kayIzin = Math.min(kayIzin, K.kayRay);
+    } else K.kayRay = null;
+    // daralma hızlı, genişleme yavaş (sınırda atma olmasın)
+    K.kayKam = K.kayKam == null ? kayIzin : (kayIzin < K.kayKam ? lerp(K.kayKam, kayIzin, Math.min(1, dt * 18)) : lerp(K.kayKam, kayIzin, Math.min(1, dt * 2.5)));
+    const kayKam = kayTop > 0.01 ? Math.min(K.kayKam, kayTop) / kayTop : 0;
+    _c.x += kayX * kayKam; _c.z += kayZ * kayKam;
     const tavan = SET === 'kule' ? kuleKatY() + 2.4 : IC_TAVAN;
     if (icModu && _c.y > tavan && !G.suz) _c.y = tavan; // tavanın üstüne çıkıp dış kulisi görmesin
     if (SET === 'kule') { // kule: kamera yuvarlak odanın içinde (duvar/cam ile mercek arasında)
@@ -799,7 +872,7 @@
     // panel alttayken (dar/dikey ekran): bakışı biraz aşağı eğ → kişiler ekranın üst yarısına çıkar
     const pv = PNL.acik && !$('panel').classList.contains('hide') && !$('panel').classList.contains('kagit') && panelKaymasi() === 0 && G.basladi ? (innerHeight > innerWidth ? 0.42 : 0.3) : 0;
     K.panelV = lerp(K.panelV || 0, pv, Math.min(1, dt * 2.5));
-    camera.lookAt(_h.x, _h.y - K.panelV * Math.tan(camera.fov * Math.PI / 360) * K.mesafe, _h.z);
+    camera.lookAt(_h.x + kayX + swX, _h.y + swY - K.panelV * Math.tan(camera.fov * Math.PI / 360) * K.mesafe, _h.z + kayZ + swZ);
   }
 
   /* ================= KONTROL ================= */
@@ -843,13 +916,45 @@
     P.itX *= Math.pow(0.04, dt); P.itZ *= Math.pow(0.04, dt);
     const mx = (P.vx + P.itX) * dt, mz = (P.vz + P.itZ) * dt;
     if (G.kilit || G.mini) return;
-    const x0 = P.x, z0 = P.z;
+    const x0 = P.x, z0 = P.z, gy0 = P.gy;
     // ince alt adımlar (≤ 0.12 m): dar basamaklar atlanmasın
     const altN = Math.max(1, Math.ceil(Math.max(Math.abs(mx), Math.abs(mz)) / 0.12));
     let blokX = false, blokZ = false;
     for (let i = 0; i < altN; i++) {
       if (mx && !blokX && !adimDene(mx / altN, 0)) blokX = true;
       if (mz && !blokZ && !adimDene(0, mz / altN)) blokZ = true;
+    }
+    // ROTUS5 #6: eksen eksen deneme kavisli bir kenarda (lamba odası halkası, merdiven ağzı) ikisi birden takılınca
+    // oyuncu duruyordu ("sıkışıyor, hareket edemiyor"). Şimdi kalan hareket istenen yönün ±20…80° yelpazesinde,
+    // cos(açı) ile kısalmış olarak denenir (son kayılan yan önce): tek tuşa basılı tutan oyuncu kenar boyunca kayar.
+    // Yelpaze yalnız GERÇEKTEN takılınca (eksen eksen kayma istenen hızın %25'ini bile veremediyse) ve istenen hız
+    // tuştan (hedefHiz) alınır; engelli eksenin hızı her durumda sıfırlanır. (İlk sürümde yelpaze %60 eşikte devreye
+    // girip hızı sıfırlamıyordu → batı yokuşunda koşarken her karede eksen engeli/yelpaze sırayla: kamera zikzak, salınım 24.)
+    const istenen = hedefHiz * dt, alinan = Math.hypot(P.x - x0, P.z - z0);
+    let kaydi = false;
+    P.fanKare = false; P.blok = (blokX ? 1 : 0) + (blokZ ? 2 : 0);
+    if ((blokX || blokZ) && istenen > 1e-4 && alinan < istenen * 0.25) {
+      // eksen sonucunu sakla; her yelpaze açısını x0,z0'dan TAM adımla dene: tamamı geçen ilk açı (yoksa en çok ilerleyen)
+      // seçilir → kare kare aynı uzunlukta, aynı yönde kayma (kısmi eksen + kalan karışımı adımları sırayla değiştiriyordu)
+      const ax = P.x, az = P.z, agy = P.gy, a0 = Math.atan2(tvx, tvz), sag = P.kayYan || 1;
+      let iyi = { x: ax, z: az, gy: agy, ilerleme: alinan, yan: 0 };
+      // yapışkan: son kayılan açı önce denenir (sınırdaki iki açı arasında kare kare gidip gelme olmasın)
+      const sira = [];
+      if (P.fanSon && T - P.fanSon.T < 0.5) sira.push([P.fanSon.derece, P.fanSon.yan]);
+      [20, 40, 60, 80].forEach(dd => [sag, -sag].forEach(yy => sira.push([dd, yy])));
+      dis: for (const [derece, yan] of sira) {
+        {
+          P.x = x0; P.z = z0; P.gy = gy0;
+          const a = a0 + yan * derece * Math.PI / 180, L = istenen * Math.cos(derece * Math.PI / 180);
+          const n = Math.max(1, Math.ceil(L / 0.06)); let ok = 0;
+          for (let i = 0; i < n; i++) { if (adimDene(Math.sin(a) * L / n, Math.cos(a) * L / n)) ok++; else break; }
+          const il = Math.hypot(P.x - x0, P.z - z0);
+          if (il > iyi.ilerleme + 1e-4) iyi = { x: P.x, z: P.z, gy: P.gy, ilerleme: il, yan, derece };
+          if (ok === n) break dis;
+        }
+      }
+      P.x = iyi.x; P.z = iyi.z; P.gy = iyi.gy;
+      if (iyi.yan) { kaydi = true; P.kayYan = iyi.yan; P.fanKare = true; P.fanSon = { derece: iyi.derece, yan: iyi.yan, T }; }
     }
     if (blokX) { P.vx = 0; P.itX = 0; }
     if (blokZ) { P.vz = 0; P.itZ = 0; }
@@ -882,6 +987,13 @@
       if (ist !== simdiki && P.animT >= 0.18) { P.animT = 0; animAyarla(ist); }
       else animAyarla(simdiki === 'dur' || simdiki === 'yuru' || simdiki === 'kos' ? simdiki : ist);
     }
+    // ROTUS5 #6: tuşa 1.5 sn basılı ve 5 cm bile ilerlemedi → yer denetimi (sıkıştığı cep açıklıksızsa en yakın açık yere)
+    if (hedefHiz > 0 && serbest) {
+      if (!P.takili) P.takili = { t: 0, x: P.x, z: P.z };
+      P.takili.t += dt;
+      if (Math.hypot(P.x - P.takili.x, P.z - P.takili.z) > 0.05) P.takili = null;
+      else if (P.takili.t > 1.5) { P.takili = null; yerKurtar('takildi'); }
+    } else P.takili = null;
     // ayak sesleri
     if (P.hiz > 0.3) {
       P.adimYol += P.hiz * dt;
@@ -890,6 +1002,55 @@
     } else P.adimYol = 0.5;
   }
   const yuz = hedef => Math.atan2(hedef.x - P.x, hedef.z - P.z);
+  // orkestratörün listesi + dokunma anları (boğuşma, itme, kelepçeleme, cep arama: gövdeler bilerek temas eder)
+  const CIFT_DURUM = { rehine: 1, sirtta: 1, sirtinda: 1, kucakta: 1, kucak: 1, yaslanUyu: 1, saril: 1, dolapta: 1, kolTut: 1, kolTutulmus: 1, elTut: 1, elTutulan: 1, bogus: 1, it: 1, itildi: 1, kelepcele: 1, cepAra: 1 };
+  function cakismalar(esik) {
+    esik = esik || 0.35;
+    const l = kisiListesi().filter(k => k && k.root && (k === bekci ? k.root.visible !== false : k.root.visible)), out = [];
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+      const a = l[i], b = l[j], pa = a === bekci ? P : a.root.position, pb = b === bekci ? P : b.root.position;
+      const d = Math.hypot(pa.x - pb.x, pa.z - pb.z); if (d >= esik) continue;
+      if (Math.abs((pa.y || 0) - (pb.y || 0)) > 1.6) continue; // farklı katlar
+      const da = a.durum, db = b.durum;
+      if (CIFT_DURUM[da] || CIFT_DURUM[db] || (da === 'yatan' && db === 'diz') || (db === 'yatan' && da === 'diz')) continue;
+      out.push([yurAd(a), yurAd(b), +d.toFixed(2), da, db, +pa.x.toFixed(2), +pa.z.toFixed(2), +pb.x.toFixed(2), +pb.z.toFixed(2)]);
+    }
+    return out;
+  }
+  // Açıklık: 8 yönde 0.35 m'ye adım adım (≤ ADIM) yürünebilen yön sayısı
+  function aciklik(x, z) {
+    const h0 = zemin(x, z); if (h0 == null) return -1;
+    let n = 0;
+    for (let a = 0; a < 8; a++) {
+      const ux = Math.sin(a * Math.PI / 4), uz = Math.cos(a * Math.PI / 4); let onc = h0, ok = true;
+      for (let s = 0.07; s <= 0.35 + 1e-6; s += 0.07) { const h = zemin(x + ux * s, z + uz * s); if (h == null || Math.abs(h - onc) > ADIM) { ok = false; break; } onc = h; }
+      if (ok) n++;
+    }
+    return n;
+  }
+  // Bekçi yürünebilir ve açıklığı olan bir yerde mi? Değilse dışa doğru sarmal arama ile en yakın uygun noktaya taşı.
+  const YER_KAYIT = [];
+  function yerKurtar(neden) {
+    if (!bekci || G.tirman || G.inisMerdiven || YURUYEN.has(bekci)) return false;
+    const a0 = aciklik(P.x, P.z);
+    if (a0 >= 3) return false;
+    const hedefA = 3;
+    for (let r = 0.1; r <= 3.0001; r += 0.1) {
+      const n = Math.max(8, Math.round(r * 40));
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2, x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r;
+        if (aciklik(x, z) >= hedefA) {
+          const h = zemin(x, z);
+          if (h != null && Math.abs(h - P.gy) > 1.2) continue; // başka bir kata/kayaya sıçratma
+          YER_KAYIT.push({ neden, T: +T.toFixed(2), set: SET, kat: kule ? kule.kat : null, from: { x: +P.x.toFixed(2), z: +P.z.toFixed(2), a: a0 }, to: { x: +x.toFixed(2), z: +z.toFixed(2) } });
+          if (YER_KAYIT.length > 50) YER_KAYIT.shift();
+          P.x = x; P.z = z; P.gy = h; if (Math.abs(P.y - h) > 0.6) P.y = h; P.vx = P.vz = 0; bekciYerle();
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 
   /* ================= HALİL ================= */
   function tutamak() {
@@ -1116,6 +1277,7 @@
   const PNL = { acik: false, ogeler: [], gosterilen: 0, zam: null, kapaninca: null, devam: true };
   function panelAc(o) {
     const panel = $('panel');
+    if (!o.kagit) cakismaDenetle(G.sahne + (o.baslik ? ':' + o.baslik : ''));   // ROTUS5 #7: her sahne/parça başında
     zamDurdur();
     panel.classList.toggle('kagit', !!o.kagit);
     // sahnelenmiş an önce görünsün: panel ≈0.6 sn gecikmeyle kayar, metin ondan sonra belirir
@@ -1177,6 +1339,14 @@
     $('hideBtn').textContent = p.classList.contains('hide') ? 'Metni göster ▴' : 'Sahneyi gör ▾';
   });
 
+  // ROTUS5 #7: her sahne başında (panel açılışı) iç içe karakter denetimi — testler __fener.cakismaKayit() ile okur
+  const CAKISMA_KAYIT = [];
+  function cakismaDenetle(id) {
+    try {
+      const c = cakismalar().filter(x => ![x[0], x[1]].some(ad => { const k = ad === 'bekci' ? bekci : ad === 'halil' ? halil : KISI[ad]; return k && YURUYEN.has(k); }));
+      if (c.length) { CAKISMA_KAYIT.push({ id, T: +T.toFixed(2), c, adim: G.adim, talked: (H.S.talked || []).slice() }); if (CAKISMA_KAYIT.length > 40) CAKISMA_KAYIT.shift(); }
+    } catch (e) {}
+  }
   function sahnePaneli(id, kapaninca, ek) {
     const sc = SC[id];
     ledger(sc);
@@ -1483,8 +1653,97 @@
     if (s.ok && s.t >= 1) s.oturdu = true;
   }
   /* ---- düz kayaya iniş ---- */
+  // ROTUS5 #2 (oyun tarafı): dünya iskeleye demir bir merdiven koyduysa (dunya.noktalar.inisMerdiven = {ust, alt, yon,
+  // normal, adim, basamaklar[]}) bekçi ona dönük, basamak basamak (≈0.28 m, her basamak bir ayak adımı) iner/çıkar.
+  // Merdiven ≈55° eğik: eller basamak hizasındaki ayaktan 1 m ötede olduğundan gövde merdivene doğru eğilir (yerel X).
+  function inisMerdivenYolu() {
+    const m = N.inisMerdiven; if (!m || !m.ust || !m.alt) return null;
+    let nx = m.normal ? m.normal.x : 0, nz = m.normal ? m.normal.z : 0; const nl = Math.hypot(nx, nz);
+    const yon = m.yon != null && isFinite(m.yon) ? m.yon : Math.atan2(m.ust.x - m.alt.x, m.ust.z - m.alt.z);
+    if (nl > 1e-3) { nx /= nl; nz /= nl; } else { nx = -Math.sin(yon); nz = -Math.cos(yon); } // dışa (merdivenden uzağa)
+    let bs = Array.isArray(m.basamaklar) && m.basamaklar.length ? m.basamaklar.slice() : null;
+    if (!bs) { // basamaklar verilmediyse adım aralığıyla üret
+      const L = Math.hypot(m.alt.x - m.ust.x, m.alt.y - m.ust.y, m.alt.z - m.ust.z), n = Math.max(1, Math.round(L / (m.adim || 0.28)) - 1);
+      bs = []; for (let i = 1; i <= n; i++) { const t = i / (n + 1); bs.push({ x: lerp(m.ust.x, m.alt.x, t), y: lerp(m.ust.y, m.alt.y, t), z: lerp(m.ust.z, m.alt.z, t) }); }
+    }
+    bs.sort((p, q) => q.y - p.y);
+    const ustY = zemin(m.ust.x - nx * 0.28, m.ust.z - nz * 0.28), altY = zemin(m.alt.x + nx * 0.1, m.alt.z + nz * 0.1);
+    const tut = [{ x: m.ust.x - nx * 0.28, y: ustY != null ? ustY : m.ust.y, z: m.ust.z - nz * 0.28, egim: 0 }];
+    bs.forEach(b => tut.push({ x: b.x + nx * 0.05, y: b.y, z: b.z + nz * 0.05, egim: 0.38 }));
+    tut.push({ x: m.alt.x + nx * 0.1, y: altY != null ? altY : m.alt.y, z: m.alt.z + nz * 0.1, egim: 0 });
+    return { tut, yon, nx, nz };
+  }
+  // sahnelenmiş sabit çekimden oyuncu kamerasına: görülen yön korunur (yaw/pitch/mesafe o anki kameradan) → sıçrama yok
+  // Kamera o an B'ye bakıyor ve C'de: yörünge pivotu B'den başlar (K.sabitP, K.sabitK = 1), yaw/pitch/mesafe C−B'den →
+  // ilk karede görüntü birebir aynı; sonra pivot yumuşakça bekçinin başına kayar, yaw değişmez.
+  function filmdenDon() {
+    if (!K.film) return;
+    const f = K.film, fb = typeof f.b === 'function' ? f.b() : f.b, c = camera.position;
+    const B = new THREE.Vector3(fb.x, fb.y, fb.z), dx = c.x - B.x, dz = c.z - B.z, dy = c.y - B.y, yat = Math.hypot(dx, dz) || 1;
+    K.film = null; K.filmP = null; K.kadraj = null; K.sabit = null;
+    K.yaw = Math.atan2(dx, dz); K.pitch = clamp(Math.atan2(dy, yat), icModu ? -0.15 : -0.3, icModu ? 0.8 : 1.2);
+    K.mesafe = clamp(Math.hypot(yat, dy), 0.6, 8);
+    K.sabitP = B; K.sabitK = 1;
+  }
+  const MERDIVEN_ADIM = 0.34; // sn / basamak (tirman yürüyüşünün yarım çevrimi)
+  function bekciEgim(v) { if (!bekci) return; const r = bekci.root.rotation; if (v) { if (r.order !== 'YXZ') r.order = 'YXZ'; r.x = v; } else r.x = 0; }
+  function inisMerdivenle(yukari, bitince) {
+    const y = inisMerdivenYolu(); if (!y) return false;
+    const tut = yukari ? y.tut.slice().reverse() : y.tut, n = tut.length - 1;
+    G.inisMerdiven = { yukari, t: 0 };
+    // sabit, okunur çekim: merdivenin dış (deniz) yanında, biraz yukarıdan ve yandan; iskele kazıklarının içine girmez
+    // (eskiden yörünge kamerası halat/dalga odağında ışını yok sayıp ≥3.2 m'de kalıyor, iskele ayağının içine giriyordu)
+    const orta = { x: (tut[0].x + tut[n].x) / 2, y: (tut[0].y + tut[n].y) / 2, z: (tut[0].z + tut[n].z) / 2 };
+    const yanX = -y.nz, yanZ = y.nx, yanS = (N.halil && ((N.halil.x - orta.x) * yanX + (N.halil.z - orta.z) * yanZ) > 0) ? -1 : 1;
+    const kamP = { x: orta.x + y.nx * 3.1 + yanX * yanS * 1.7, y: Math.max(orta.y + 1.5, 2.4), z: orta.z + y.nz * 3.1 + yanZ * yanS * 1.7 };
+    K.kadraj = null; K.film = { p: kamP, b: () => ({ x: P.x, y: P.y + 1.05, z: P.z }), merdiven: true }; K.filmP = null;
+    const a = { x: P.x, y: P.y, z: P.z }, ilk = tut[0];
+    const yon0 = P.yon, yonBak = y.yon;
+    // 1) merdivenin başına yürü ve merdivene dön (sırtı denize)
+    tween(0.4, k => { const e = k * k * (3 - 2 * k); P.x = lerp(a.x, ilk.x, e); P.z = lerp(a.z, ilk.z, e); P.y = lerp(a.y, ilk.y, e); P.yon = yon0 + aciFark(yon0, yonBak) * e; bekciYerle(); }, () => {
+      zorlaDurum(bekci, 'tirman', { hiz: 1 / (2 * MERDIVEN_ADIM) });
+      let son = -1;
+      // 2) basamak basamak: her aralıkta yumuşak geçiş (ayak kalkar, iner), basamağa basınca metal tık
+      tween(n * MERDIVEN_ADIM, k => {
+        const f = Math.min(n - 1e-6, k * n), i = Math.floor(f), u = f - i, e = u * u * (3 - 2 * u);
+        const p0 = tut[i], p1 = tut[i + 1];
+        P.x = lerp(p0.x, p1.x, e) + y.nx * 0.05 * Math.sin(Math.PI * u); P.z = lerp(p0.z, p1.z, e) + y.nz * 0.05 * Math.sin(Math.PI * u);
+        P.y = lerp(p0.y, p1.y, e); P.yon = yonBak; bekciYerle(); bekciEgim(lerp(p0.egim, p1.egim, e));
+        G.inisMerdiven.t = k;
+        if (i !== son) { if (son >= 0) { tikSesi(0.22); rumble(0, .05, .12, 500); } son = i; }
+      }, () => {
+        tikSesi(0.18); bekciEgim(0);
+        const z = tut[n]; P.x = z.x; P.z = z.z; P.y = z.y;
+        // 3) aşağıda: kayaya dön (yukarıda: iskeleye) — yön dönüşü yumuşak
+        // aşağıda: merdivenin dibinden yana bir adım — kayanın ucundaki «Uzan» isteminden en az eski iniş noktası kadar uzak
+        // (yoksa paneli E ile kapatırken ikinci E «Uzan»a düşüp oyuncuyu yanlış zamanda öldürebiliyordu)
+        let son = { x: z.x, z: z.z };
+        const kk = N.siyahKayaKenar;
+        if (!yukari && kk && N.inisAlt) {
+          const ister = Math.hypot(N.inisAlt.x - kk.x, N.inisAlt.z - kk.z);
+          if (Math.hypot(z.x - kk.x, z.z - kk.z) < ister) {
+            const yx = -y.nz, yz = y.nx, isaret = ((kk.x - z.x) * yx + (kk.z - z.z) * yz) > 0 ? -1 : 1;
+            for (let d2 = 0.1; d2 <= 0.6001; d2 += 0.05) {
+              const x = z.x + yx * isaret * d2, zz = z.z + yz * isaret * d2, h = zemin(x, zz);
+              if (h != null && Math.abs(h - z.y) < 0.3 && Math.hypot(x - kk.x, zz - kk.z) >= ister) { son = { x, z: zz }; break; }
+            }
+          }
+        }
+        const hedefYon = yukari ? Math.atan2(-y.nx, -y.nz) : Math.atan2(N.duzKaya.x - son.x, N.duzKaya.z - son.z);
+        zorlaDurum(bekci, son.x !== z.x || son.z !== z.z ? 'yuru' : 'dur');
+        const y0 = P.yon;
+        tween(0.35, k => { const e = k * k * (3 - 2 * k); P.yon = y0 + aciFark(y0, hedefYon) * e; P.x = lerp(z.x, son.x, e); P.z = lerp(z.z, son.z, e); const h = zemin(P.x, P.z); if (h != null) P.y = h; bekciYerle(); }, () => {
+          zorlaDurum(bekci, 'dur');
+          G.inisMerdiven = null; filmdenDon();
+          if (bitince) bitince();
+        });
+      });
+    });
+    return true;
+  }
   function kayayaIn() {
     G.kilit = true; hedef(''); P.vx = P.vz = 0;
+    if (inisMerdivenle(false, () => { oyuncuKonum(P.x, P.z, P.yon); a3Basla(); })) return;
     const a = { x: P.x, y: P.y, z: P.z }, u = N.inisUst, b = N.inisAlt;
     P.yon = Math.atan2(b.x - u.x, b.z - u.z);
     tween(0.35, k => { P.x = lerp(a.x, u.x, k); P.z = lerp(a.z, u.z, k); P.y = lerp(a.y, u.y, k); bekciYerle(); }, () => {
@@ -1657,6 +1916,30 @@
     const x = p.x + dx / l * d, z = p.z + dz / l * d;
     return yakinZemin(x, z, 1.5) || { x, z, y: 0 };
   }
+  // ROTUS5 #7: merkezin (ör. bekçinin varacağı yer) yanında, 'bak' yönüne dik iki yandan yürünebilir, açıklığı olan ve
+  // verilen kişilerden en uzak nokta (kimse kimsenin içinde durmasın)
+  function yanindaYer(m, bak, kisiler, d) {
+    let ux = bak.x - m.x, uz = bak.z - m.z; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+    const diger = kisiler.filter(k => k && k.root && k.root.visible).map(k => k.root.position);
+    let en = null, enP = -1;
+    [1, -1].forEach(yan => [d, d * 0.85, d * 1.2].forEach(dd => [0, -0.15, 0.15].forEach(ileri => {
+      const x = m.x - uz * yan * dd + ux * ileri, z = m.z + ux * yan * dd + uz * ileri;
+      if (zemin(x, z) == null || aciklik(x, z) < 4) return;
+      const dm = Math.min(Math.hypot(x - m.x, z - m.z), ...diger.map(p => Math.hypot(p.x - x, p.z - z)));
+      if (dm > enP) { enP = dm; en = { x, z }; }
+    })));
+    return en;
+  }
+  // m'nin arkasında (tehdit tarafının tersinde) d kadar, yürünebilir ve açıklığı olan nokta; olmazsa yanlara açılarak
+  function arkasindaYer(m, tehdit, d) {
+    const dx0 = m.x - tehdit.x, dz0 = m.z - tehdit.z, l0 = Math.hypot(dx0, dz0) || 1, ux = dx0 / l0, uz = dz0 / l0;
+    for (const [ger, yan] of [[d, 0], [d, 0.15], [d, -0.15], [d, 0.3], [d, -0.3], [d * 0.9, 0.45], [d * 0.9, -0.45], [0.2, 0.5], [0.2, -0.5]]) {
+      const x = m.x + ux * ger - uz * yan, z = m.z + uz * ger + ux * yan;
+      if (Math.hypot(x - m.x, z - m.z) < 0.42) continue;
+      if (zemin(x, z) != null && aciklik(x, z) >= 4) return { x, z };
+    }
+    return null;
+  }
   function kisiYer(k, p, durum, opts) {
     if (!k || !p) return;
     k.root.visible = true;
@@ -1823,6 +2106,7 @@
       if (y.iptal) { YURUYEN.delete(y.k); return; }
       const k = y.k;
       let butce = dt;
+      if (y.durT > T) { try { k.setHiz && k.setHiz(0); } catch (e) {} return; } // sıra beklemesi (yokuşta arkadaki)
       for (let guv = 0; guv < 8 && butce > 0 && !y.iptal; guv++) {
         if (!y.yol) {
           const a = y.adimlar[0];
@@ -2323,7 +2607,8 @@
     bekciYuru(kenar, null, 1.4, ICN.sevketYer);
     if (KISI.can) {
       const nb = KISI.nermin ? KISI.nermin.root.position : nv(ICN.nerminYer);
-      kisiYuru(KISI.can, onune(nb, ICN.soba, -0.5), 'saklan', { hedef: kalcaNoktasi(KISI.nermin) }, () => { kisiBak(KISI.can, nb); zorlaDurum(KISI.can, 'saklan', { hedef: kalcaNoktasi(KISI.nermin) }); }, 1.2);
+      // ROTUS5 #7: onune(nb, soba, -0.5) duvara yakınsa yakinZemin onu annesinin dibine (0.27 m) çekiyordu: arkasında açık yer ara
+      kisiYuru(KISI.can, arkasindaYer(nb, ICN.soba, 0.5) || onune(nb, ICN.soba, -0.5), 'saklan', { hedef: kalcaNoktasi(KISI.nermin) }, () => { kisiBak(KISI.can, nb); zorlaDurum(KISI.can, 'saklan', { hedef: kalcaNoktasi(KISI.nermin) }); }, 1.2);
     }
     if (KISI.nermin) zorlaDurum(KISI.nermin, 'donmus', { hedef: null });
     if (KISI.sevket && !KISI.sevket.root.visible) kisiYer(KISI.sevket, ICN.kapiDis1, 'kapida');
@@ -2664,47 +2949,140 @@
     const a = kn('merdivenAlt'), b = kn('merdivenUst');
     return { x: lerp(a.x, b.x, t), y: lerp(a.y || 0, b.y || 18, t), z: lerp(a.z, b.z, t), yon: Math.atan2(b.x - a.x, b.z - a.z) };
   }
-  // sahnelenmiş merdiven: ≈7 sn çıkış / ≈4.5 sn iniş, kamera arkadan-yukarıdan izler; bir tuş hızlandırır
+  // ROTUS5 #5 — sahnelenmiş merdiven. Eskiden: 89 basamak 7 sn'de (≈13 basamak/sn, bekçi kayıyordu), kamera yolun 1.5 m
+  // gerisinden sarmalla birlikte saniyede ≈126° dönüyordu, sonda lamba odasına sert kesme (duvarın içine). Şimdi: iki kısa
+  // bölüm — dipte ilk 8 basamak, tepede son 8 basamak (ya da tersi) — her biri ≈3.2 sn, basamak başına bir adım ve ayak
+  // sesi (2.5 basamak/sn, yumuşak hızlanma/yavaşlama, gövde basamak basamak yükselir); aradaki 70 basamak kısa bir
+  // karartmayla geçilir. Her bölümde kamera kuyunun içinde SABİT bir yerde (aday tarama: görüş hattı açık, korkuluk/kafes/
+  // basamak içinde değil, 1.3–3.2 m), yalnızca bakış bekçiyi yumuşakça izler. İkinci kez ve sonrasında E/Enter geçer.
+  const MRD = { tps: 2.5, n: 8, N: 89, dip: 0.32 };
+  let merdivenGordu = false;
+  try { merdivenGordu = localStorage.getItem('fener3d_merdiven') === '1'; } catch (e) {}
+  function merdivenS(sv) { return merdivenNokta(clamp(sv / MRD.N, 0, 1)); }
+  // bölüm için sabit kamera yeri
+  function merdivenKamYeri(s0, s1) {
+    const c = kuleMerkez(), ornek = [];
+    for (let i = 0; i <= 5; i++) { const q = merdivenS(lerp(s0, s1, i / 5)); ornek.push({ x: q.x, y: q.y, z: q.z, yon: q.yon }); }
+    const yMin = Math.min(ornek[0].y, ornek[5].y), yMax = Math.max(ornek[0].y, ornek[5].y);
+    const kn0 = (kule && kule.noktalar) || {}, ag = kn0.agirlikAlt;
+    const kafes = ag ? { x: ag.x, z: ag.z } : { x: c.x, z: c.z + 0.42 };
+    const eng = gorusEngelleri(), r6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    let iyi = null;
+    const ust = yMax > 12, ustSinir = ust ? 19.9 : yMax + 2.6;
+    for (let yy = Math.max(0.9, yMin - (yMin > 12 ? 1.6 : -0.4)); yy <= ustSinir; yy += 0.4) for (const r of (ust ? [0.3, 0.55, 0.8, 0.95, 1.25, 1.5] : [0.3, 0.55, 0.8, 0.95])) for (let a = 0; a < 24; a++) {
+      if (r > 1 && (yy < 18.4 || yy > 19.9)) continue; // geniş yarıçap yalnız lamba odasında (merdiven ağzından aşağı bakış)
+      const ang = a / 24 * Math.PI * 2, x = c.x + Math.sin(ang) * r, z = c.z + Math.cos(ang) * r;
+      if (Math.abs(x - kafes.x) < 0.58 && Math.abs(z - kafes.z) < 0.58) continue; // ağırlık kafesi/kuyusu
+      let puan = 0, ok = true, acilar = [];
+      for (const o of ornek) {
+        const hx = o.x - x, hz = o.z - z, d = Math.hypot(hx, hz, o.y + 1.3 - yy);
+        if (d < 1.2) { ok = false; break; }
+        if (d > 3.2) puan += (d - 3.2) * 2;
+        puan += Math.abs(d - 2.0) * 0.4;
+        // yüzü görünsün: bekçinin gidiş yönüne göre kamera önde mi
+        const ileri = Math.sin(o.yon) * (x - o.x) + Math.cos(o.yon) * (z - o.z);
+        if (ileri < 0) puan += 0.5;
+        acilar.push(Math.atan2(hx, hz));
+      }
+      if (!ok) continue;
+      let span = 0; for (let i = 1; i < acilar.length; i++) span += Math.abs(aciFark(acilar[i - 1], acilar[i]));
+      puan += Math.max(0, span - 1.0) * 3 + span * 0.5;
+      // bakış çok dik olmasın (tavana/ayaklara)
+      ornek.forEach(o => { const dv = o.y + 1.3 - yy; if (Math.abs(dv) > 1.8) puan += (Math.abs(dv) - 1.8) * 1.5; });
+      adayEkle({ x, y: yy, z, puan });
+    }
+    function adayEkle(a) { if (!iyi || a.puan < iyi[iyi.length - 1].puan || iyi.length < 40) { (iyi = iyi || []).push(a); iyi.sort((p, q) => p.puan - q.puan); if (iyi.length > 40) iyi.length = 40; } }
+    if (!iyi) return null;
+    const rc = new THREE.Raycaster(), vo = new THREE.Vector3(), vd = new THREE.Vector3();
+    for (const a of iyi) {
+      // kamera bir şeyin içinde değil (6 yönde 0.22 m boş)
+      let bos = true;
+      for (const d of r6) { vo.set(a.x, a.y, a.z); vd.set(d[0], d[1], d[2]); rc.set(vo, vd); rc.near = 0; rc.far = 0.22; try { if (rc.intersectObjects(eng, false).length) { bos = false; break; } } catch (e) {} }
+      if (!bos) continue;
+      // görüş hattı: örneklerin çoğunda göğüs ve baş açık
+      let acik = 0;
+      for (const o of ornek) { if (gorusAcik(a.x, a.y, a.z, [{ x: o.x, y: o.y + 1.55, z: o.z }])) acik++; if (gorusAcik(a.x, a.y, a.z, [{ x: o.x, y: o.y + 1.05, z: o.z }])) acik++; }
+      a.acik = acik;
+      if (acik >= 11) return a;
+    }
+    iyi.sort((p, q) => (q.acik || 0) - (p.acik || 0) || p.puan - q.puan);
+    return iyi[0].acik != null ? iyi[0] : null;
+  }
   function merdivenYuru(yukari, bitince) {
-    G.kilit = true; adimAyarla(null); K.sabit = null; K.kadraj = null;
-    const p0 = merdivenNokta(yukari ? 0 : 1), a = { x: P.x, y: P.y, z: P.z };
-    zorlaDurum(bekci, 'yuru');
-    tween(0.45, k => { P.x = lerp(a.x, p0.x, k); P.z = lerp(a.z, p0.z, k); P.y = P.gy = lerp(a.y, p0.y, k); bekciYerle(); }, () => {
-      const L = (kule && kule.merdivenUzunluk) || 30, sure = yukari ? 7 : 4.5;
-      G.tirman = { t: yukari ? 0 : 1, yukari, hiz: 1, sure, L, bitince, adim: 0 };
-      hedef(yukari ? 'Lamba odasına çıkıyorsun…' : 'Merdivenden iniyorsun…', dokunmatik ? 'Hızlandırmak için ekrana dokun.' : 'Hızlandırmak için bir tuşa bas.');
+    G.kilit = true; adimAyarla(null); K.sabit = null; K.kadraj = null; K.film = null; K.bati = null;
+    const bol = yukari ? [[0, MRD.n], [MRD.N - MRD.n, MRD.N]] : [[MRD.N, MRD.N - MRD.n], [MRD.n, 0]];
+    const p0 = merdivenS(bol[0][0]), a = { x: P.x, y: P.y, z: P.z };
+    const kam = [merdivenKamYeri(bol[0][0], bol[0][1]), merdivenKamYeri(bol[1][0], bol[1][1])];
+    zorlaDurum(bekci, 'yuru'); try { bekci.setHiz(1.0); } catch (e) {}
+    const yon0 = P.yon, yon1 = (p0.yon != null ? p0.yon : P.yon) + (yukari ? 0 : Math.PI);
+    tween(0.45, k => { const e = k * k * (3 - 2 * k); P.x = lerp(a.x, p0.x, e); P.z = lerp(a.z, p0.z, e); P.y = P.gy = lerp(a.y, p0.y, e); P.yon = yon0 + aciFark(yon0, yon1) * e; bekciYerle(); }, () => {
+      const sureB = MRD.n / MRD.tps;
+      G.tirman = { t: bol[0][0] / MRD.N, yukari, bitince, bol, kam, b: 0, u: 0, faz: 'yuru', fazT: 0, adim: 0, son: -1, sureB, gec: merdivenGordu, ilerleme: 0, sure: sureB * 2 + MRD.dip * 2 + 0.3 };
+      K.mdP = null; K.mdL = null;
+      hedef(yukari ? 'Lamba odasına çıkıyorsun…' : 'Merdivenden iniyorsun…', merdivenGordu ? (dokunmatik ? 'Geçmek için E düğmesine dokun.' : 'Geçmek için E ya da Enter.') : '');
     });
+  }
+  function fadeKisa(goster) { const f = $('fade'); f.style.transitionDuration = MRD.dip + 's'; f.classList.toggle('show', goster); }
+  // E / Enter: ikinci kez ve sonrasında merdiveni geç (kısa karartma, bekçi varış noktasında)
+  function merdivenGec() {
+    const m = G.tirman; if (!m || !m.gec || m.faz === 'son' || m.faz === 'gec') return;
+    m.faz = 'gec'; m.fazT = 0; fadeKisa(true);
   }
   function tirmanAdim(dt) {
     const m = G.tirman; if (!m) return;
-    const d = dt * m.hiz / m.sure;
-    m.t = clamp(m.t + (m.yukari ? d : -d), 0, 1);
-    const p = merdivenNokta(m.t);
-    P.x = p.x; P.z = p.z; P.y = P.gy = p.y; P.vx = P.vz = 0;
-    const yon = (p.yon != null ? p.yon : P.yon) + (m.yukari ? 0 : Math.PI);
-    P.yon += aciFark(P.yon, yon) * Math.min(1, dt * 8);
-    bekciYerle();
-    const hiz = Math.sqrt(Math.max(1, m.L * m.L - 18 * 18)) / m.sure * m.hiz;
-    try { bekci.setHiz(hiz); } catch (e) {}
-    if (bekci && bekci.durum !== 'yuru') zorlaDurum(bekci, 'yuru');
-    m.adim += dt * m.hiz; if (m.adim > 0.38) { m.adim = 0; ayakSesi(false, m.hiz > 1.5); }
-    if ((m.yukari && m.t >= 1) || (!m.yukari && m.t <= 0)) {
-      G.tirman = null; hedef('');
-      try { bekci.setHiz(0); } catch (e) {}
-      zorlaDurum(bekci, 'dur');
-      if (m.bitince) m.bitince();
+    m.fazT += dt;
+    const bol = m.bol[m.b], yonIsaret = bol[1] >= bol[0] ? 1 : -1;
+    if (m.faz === 'yuru') {
+      m.u = Math.min(1, m.fazT / m.sureB);
+      // yumuşak başla/dur: hız uçlarda ortalamanın yarısı, ortada 1.5 katı
+      const q = MRD.n * (m.u - 0.5 * Math.sin(2 * Math.PI * m.u) / (2 * Math.PI));
+      const i = Math.min(MRD.n - 1, Math.floor(q)), f = q - i, e = f * f * (3 - 2 * f);
+      const sYat = bol[0] + yonIsaret * q, sDik = bol[0] + yonIsaret * (i + e);
+      const pYat = merdivenS(sYat), pDik = merdivenS(sDik);
+      P.x = pYat.x; P.z = pYat.z; P.y = P.gy = pDik.y; P.vx = P.vz = 0;
+      const yon = (pYat.yon != null ? pYat.yon : P.yon) + (m.yukari ? 0 : Math.PI);
+      P.yon += aciFark(P.yon, yon) * Math.min(1, dt * 8);
+      bekciYerle();
+      m.t = sYat / MRD.N;
+      const hizCarpan = 1 - 0.5 * Math.cos(2 * Math.PI * m.u);
+      try { bekci.setHiz(0.33 * MRD.tps * hizCarpan); } catch (e2) {}
+      if (bekci && bekci.durum !== 'yuru') zorlaDurum(bekci, 'yuru');
+      if (i !== m.son) { if (m.son >= 0 || m.b > 0) { ayakSesi(false, false); tikSesi(0.1); } m.son = i; }
+      m.ilerleme = clamp((m.b * (m.sureB + MRD.dip * 2) + m.fazT) / m.sure, 0, 1);
+      if (m.u >= 1) {
+        m.faz = m.b === 0 ? 'dip' : 'son'; m.fazT = 0; fadeKisa(true);
+        try { bekci.setHiz(0); } catch (e2) {}
+      }
+    } else if (m.faz === 'dip') { // karartma: altta ikinci bölümün başına geç
+      if (m.fazT >= MRD.dip + 0.05) {
+        m.b = 1; m.u = 0; m.son = -1; m.faz = 'yuru'; m.fazT = 0;
+        const p = merdivenS(m.bol[1][0]); P.x = p.x; P.z = p.z; P.y = P.gy = p.y;
+        P.yon = (p.yon != null ? p.yon : P.yon) + (m.yukari ? 0 : Math.PI); bekciYerle();
+        K.mdP = null; K.mdL = null; fadeKisa(false);
+      }
+    } else if (m.faz === 'son' || m.faz === 'gec') { // son karartma (ya da geçiş): varış
+      if (m.fazT >= MRD.dip + 0.05) {
+        const z = merdivenS(m.bol[1][1]); P.x = z.x; P.z = z.z; P.y = P.gy = z.y; m.t = m.bol[1][1] / MRD.N; bekciYerle();
+        G.tirman = null; hedef(''); K.mdP = null; K.mdL = null;
+        try { bekci.setHiz(0); } catch (e2) {}
+        zorlaDurum(bekci, 'dur');
+        merdivenGordu = true; try { localStorage.setItem('fener3d_merdiven', '1'); } catch (e2) {}
+        fadeKisa(false);
+        setTimeout(() => { const f = $('fade'); if (!f.classList.contains('show') || f.style.transitionDuration) f.style.transitionDuration = ''; }, MRD.dip * 1000 + 50);
+        if (m.bitince) m.bitince();
+      }
     }
   }
-  const _mk = new THREE.Vector3();
+  const _mk = new THREE.Vector3(), _ml = new THREE.Vector3();
   function merdivenKamera(dt) {
-    const m = G.tirman, geri = m.yukari ? -0.05 : 0.05, tt = m.t + geri;
-    let q;
-    if (tt >= 0 && tt <= 1) q = merdivenNokta(tt);
-    else q = { x: P.x - Math.sin(P.yon) * 1.2, y: P.y, z: P.z - Math.cos(P.yon) * 1.2 };
-    _mk.set(q.x, q.y + 1.55 + (m.yukari ? 1.0 : 1.5), q.z);
-    if (!K.mdP || dt === 0 && !K.mdP) K.mdP = _mk.clone(); else K.mdP.lerp(_mk, Math.min(1, dt * 5));
+    const m = G.tirman, kam = m.kam[m.b];
+    if (kam) _mk.set(kam.x, kam.y, kam.z);
+    else { const q = merdivenS(m.t * MRD.N - (m.yukari ? 5 : -5)); _mk.set(q.x, q.y + 2.2, q.z); } // yedek: eski arkadan-yukarıdan
+    if (!K.mdP) K.mdP = _mk.clone(); else K.mdP.lerp(_mk, Math.min(1, dt * 5));
+    _ml.set(P.x, P.y + 1.3, P.z);
+    if (!K.mdL) K.mdL = _ml.clone(); else K.mdL.lerp(_ml, Math.min(1, dt * 4));
     camera.position.copy(K.mdP);
-    camera.lookAt(P.x, P.y + 1.35, P.z);
+    camera.lookAt(K.mdL);
     K.yaw = Math.atan2(K.mdP.x - P.x, K.mdP.z - P.z); K.mesafe = Math.min(3, Math.hypot(K.mdP.x - P.x, K.mdP.z - P.z) + 0.5);
   }
   function merdivenCik() {
@@ -3126,7 +3504,11 @@
       }
       if (!t.includes('nermin')) {
         const c = KISI.can; zorlaDurum(c, 'dur');
-        kisiYuru(c, onune(P, ICN.soba, 0.6), 'kagit', { hedef: basNoktasi(bekci).clone(), kol: 'R' }, () => { kisiBak(c, P); zorlaDurum(c, 'kagit', { hedef: basNoktasi(bekci).clone(), kol: 'R' }); }, 0.9);
+        // ROTUS5 #7: bekçi aynı anda Halil'in yanına yürüyorsa Can onun VARACAĞI yere göre durur (eskiden bekçinin o anki
+        // yerine göre 0.6 m → bekçi Can'ın üstüne yürüyüp kökler 0.30 m'ye iniyordu)
+        const bSon = !t.includes('halil') ? onune(halil.root.position, ICN.giris, 0.8) : { x: P.x, z: P.z };
+        const cHedef = yanindaYer(bSon, !t.includes('halil') ? halil.root.position : ICN.soba, [halil, KISI.nermin, KISI.sevket], 0.7) || onune(bSon, ICN.soba, 0.65);
+        kisiYuru(c, cHedef, 'kagit', { hedef: basNoktasi(bekci).clone(), kol: 'R' }, () => { kisiBak(c, P); zorlaDurum(c, 'kagit', { hedef: basNoktasi(bekci).clone(), kol: 'R' }); }, 0.9);
         kisiler.push(c);
       }
       if (!t.includes('halil')) {
@@ -3179,7 +3561,8 @@
         const es = N2.halilEsik, kasa = () => ({ hedef: new THREE.Vector3(es.x + 0.45, 1.25, es.z), kol: 'R' });
         zorlaDurum(halil, 'dur'); kisiYuru(halil, es, 'esik', kasa(), () => { kisiBak(halil, P); zorlaDurum(halil, 'esik', kasa()); }, 0.9);
       }
-      if (KISI.can) { const cq = onune(nq, ICN.giris, 0.55); zorlaDurum(KISI.can, 'dur'); kisiYuru(KISI.can, cq, H.S.talked.includes('nermin') ? 'saklan' : 'kagit', H.S.talked.includes('nermin') ? { hedef: kalcaNoktasi(KISI.nermin) } : { hedef: basNoktasi(bekci).clone() }, null, 0.9); }
+      // ROTUS5 #7: eskiden onune(nq, giriş, 0.55) → bekçinin durduğu kapı önüne (0.30 m) düşüyordu; c1 ile aynı yer
+      if (KISI.can) { const cq = canAnneYani(ko, nq); zorlaDurum(KISI.can, 'dur'); kisiYuru(KISI.can, cq, H.S.talked.includes('nermin') ? 'saklan' : 'kagit', H.S.talked.includes('nermin') ? { hedef: kalcaNoktasi(KISI.nermin) } : { hedef: basNoktasi(bekci).clone() }, null, 0.9); }
       function sahneC() {
         P.yon = yuz(KISI.nermin.root.position); bekciYerle();
         kisiBak(KISI.nermin, P);
@@ -3209,7 +3592,7 @@
   function z3(sn, fn) { const j = P3.jeton; return zamanla(sn, () => { if (j === P3.jeton) fn(); }); }
   function t3(sure, fn, bitince) { const j = P3.jeton; return tween(sure, k => { if (j === P3.jeton) fn(k); }, () => { if (j === P3.jeton && bitince) bitince(); }); }
   // sahne kesmesi: önceki tablonun bekleyen işleri ve yürüyüşleri iptal (yeni tabloda kimse eski hedefe yürümesin)
-  function kesme3() { P3.jeton++; YURUYEN.clear(); DONEN.clear(); }
+  function kesme3() { P3.jeton++; YURUYEN.clear(); DONEN.clear(); P3.sira = null; }
   function olay3(ad) { P3.olaylar.push(ad); if (P3.olaylar.length > 200) P3.olaylar.shift(); }
   // arayüz işlevi varsa sessizce çağır (yoksa hiçbir şey; uyarı yok)
   function sessiz(o, ad, ...a) { if (o && typeof o[ad] === 'function') { try { return o[ad](...a); } catch (e) { console.warn('[oyun] ' + ad + ' hata:', e); } } return undefined; }
@@ -3418,11 +3801,27 @@
   }
 
   /* ---- c1: lojman, 00:05 — Şevket kuleye çıkar ---- */
+  // Can, annesinin (nq) yanında, bekçiye (ko) göre yarı arkasında: dik iki yandan yürünebilir, herkesten en uzak olanı
+  function canAnneYani(ko, nq) {
+    const ux0 = nq.x - ko.x, uz0 = nq.z - ko.z, ul0 = Math.hypot(ux0, uz0) || 1, ux = ux0 / ul0, uz = uz0 / ul0;
+    const baskalari = [ko, nq];
+    let cq = null, cqPuan = -1;
+    [1, -1].forEach(yan => [0.5, 0.42, 0.6].forEach(yd => {
+      const x = nq.x - uz * yan * yd + ux * 0.18, z = nq.z + ux * yan * yd + uz * 0.18;
+      if (zemin(x, z) == null || aciklik(x, z) < 4) return;
+      const dmin = Math.min(...baskalari.map(p => Math.hypot(p.x - x, p.z - z)));
+      if (dmin > cqPuan) { cqPuan = dmin; cq = { x, z }; }
+    }));
+    return cq || onune(nq, ICN.soba, 0.5);
+  }
   function c1Yerler() {
     const N2 = ic2Noktalar(), via = H.S.via, ko = N2.kapiOnu, Y = {};
     const nq = onune(ko, ICN.soba, 0.85);
     Y.nermin = { p: { x: nq.x, z: nq.z, yon: Math.atan2(ko.x - nq.x, ko.z - nq.z) }, d: 'canta', o: () => ({}) };
-    const cq = onune(nq, ICN.giris, 0.55);
+    // ROTUS5 #7: Can eskiden «Nermin'den girişe doğru 0.55 m»deydi; giriş kapı önünün tam arkasında olduğundan bu nokta
+    // bekçinin durduğu yere (0.30 m) düşüyor, Can bekçinin içinde görünüyordu. Şimdi annesinin yanında, bekçiye göre
+    // yarı arkasında (saklan): bekçi→Nermin doğrultusuna dik iki yandan yürünebilir ve herkesten en uzak olanı.
+    const cq = canAnneYani(ko, nq);
     Y.can = { p: { x: cq.x, z: cq.z, yon: Math.atan2(ko.x - cq.x, ko.z - cq.z) }, d: 'saklan', o: () => ({ hedef: kalcaNoktasi(KISI.nermin) }) };
     if (via === 'verdi') { const b = b1Yerler().halil; Y.halil = { p: b.p, d: 'kelepceliOtur', o: b.o }; }
     else { const es = N2.halilEsik; Y.halil = { p: { x: es.x, z: es.z, yon: Math.atan2(ko.x - es.x, ko.z - es.z) }, d: 'dur', o: () => ({}) }; }
@@ -3854,12 +4253,21 @@
       const U = batiNokta('batiYokusUst'), Kk = batiNokta('batiKoy');
       const z = kisiYarat('ziya', 'ziya'), a1 = kisiYarat('adam1', 'adam', { cesit: 0 }), a2 = kisiYarat('adam2', 'adam', { cesit: 1 });
       // koydan yokuşa tırmanan üç adam; önde Ziya
-      [[z, 0.42], [a1, 0.28], [a2, 0.16]].forEach(([k, u]) => {
-        const q = yakinZemin(lerp(Kk.x, U.x, u), lerp(Kk.z, U.z, u), 2) || Kk;
-        disYer(k, { x: q.x, z: q.z, yon: Math.atan2(U.x - q.x, U.z - q.z) }, k === z ? 'yuru' : 'fenerli');
-        planYuru(k, [{ git: { x: U.x, z: U.z } }], { hiz: 0.75, yuruDurum: k === z ? 'yuru' : 'fenerli', yuruOpts: k === z ? {} : { kol: 'R' }, sonDurum: k === z ? 'dur' : 'fenerli', sonOpts: k === z ? {} : { kol: 'R' } });
-      });
       const dx = U.x - Kk.x, dz = U.z - Kk.z, l = Math.hypot(dx, dz) || 1;
+      // üçü arka arkaya, aralıklı: başlangıç noktaları zemine oturtulduktan sonra en az 0.9 m ayrık; varış noktaları da ayrı (üst üste binmesinler)
+      const konan = [];
+      [[z, 0.46, 0], [a1, 0.28, 1.3], [a2, 0.10, 2.6]].forEach(([k, u0, geri]) => {
+        let q = null;
+        for (let u = u0; u >= -0.05 && !q; u -= 0.04) {
+          const c = yakinZemin(lerp(Kk.x, U.x, u), lerp(Kk.z, U.z, u), 2);
+          if (c && konan.every(o => Math.hypot(o.x - c.x, o.z - c.z) >= 0.9)) q = c;
+        }
+        q = q || Kk; konan.push(q);
+        const son = yakinZemin(U.x - dx / l * geri, U.z - dz / l * geri, 1.5) || U;
+        disYer(k, { x: q.x, z: q.z, yon: Math.atan2(U.x - q.x, U.z - q.z) }, k === z ? 'yuru' : 'fenerli');
+        planYuru(k, [{ git: { x: son.x, z: son.z } }], { hiz: 0.75, yuruDurum: k === z ? 'yuru' : 'fenerli', yuruOpts: k === z ? {} : { kol: 'R' }, sonDurum: k === z ? 'dur' : 'fenerli', sonOpts: k === z ? {} : { kol: 'R' } });
+      });
+      P3.sira = [z, a1, a2]; P3.siraU = { x: U.x, z: U.z }; // ROTUS5 #7: arkadaki öndekine 0.7 m'den yaklaşırsa kısa bekler (yollar kesişince iç içe girmesinler)
       K.film = { p: { x: U.x + dx / l * 3.0 - dz / l * 3.5, y: (U.y || 6) + 3.4, z: U.z + dz / l * 3.0 + dx / l * 3.5 }, b: { x: lerp(U.x, Kk.x, 0.55), y: lerp(U.y || 6, Kk.y || 0.5, 0.55) + 0.6, z: lerp(U.z, Kk.z, 0.55) } };
       K.filmP = null;
       $('fade').classList.remove('show');
@@ -4434,6 +4842,16 @@
   function perde3Adim(dt) {
     if (!G.perde3) return;
     EK_KISI.forEach(ad => { const k = KISI[ad]; if (k && k.root.visible) { try { k.update(dt); } catch (e) { if (!perde3Adim.h++) console.error(e); } } });
+    // yokuştaki sıra: iki yürüyen 0.7 m'den yakınsa yokuşun tepesine (P3.siraU) daha UZAK olan (geride kalan) kısa bekler
+    if (P3.sira && P3.siraU) {
+      const U = P3.siraU, l = P3.sira.filter(o => o && o.root.visible), du = o => Math.hypot(o.root.position.x - U.x, o.root.position.z - U.z);
+      for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+        const a = l[i], b = l[j];
+        if (Math.hypot(a.root.position.x - b.root.position.x, a.root.position.z - b.root.position.z) >= 0.7) continue;
+        const geri = du(a) > du(b) ? a : b, y = YURUYEN.get(geri);
+        if (y) y.durT = T + 0.25;
+      }
+    }
     const c = KISI.can, n = KISI.nermin, s = KISI.sevket;
     if (P3.sirt && c && bekci) {
       let ok = false; try { if (typeof bekci.tasiYerlestir === 'function') { bekci.tasiYerlestir(c); ok = true; } } catch (e) { ok = false; }
@@ -4795,8 +5213,9 @@
       case 'a7': a7Basla(); break;
       case 'a8': {
         const n1 = onune(ICN.giris, ICN.soba, 0.5); kisiYer(KISI.nermin, n1, 'donmus'); kisiBak(KISI.nermin, ICN.soba);
-        const n2 = onune(n1, ICN.telsiz, 0.5); kisiYer(KISI.can, n2, 'saklan');
-        const k = onune(ICN.kapiIc, ICN.soba, 1.3); oyuncuKonum(k.x, k.z, 0);
+        // ROTUS5 #7: atlama tablosunda Can bekçinin üstüne (0.33 m) düşüyordu; bekçinin yeri önce, Can annesinin yanında
+        const k = onune(ICN.kapiIc, ICN.soba, 1.3); oyuncuKonum(k.x, k.z, 0); zorlaDurum(bekci, 'dur');
+        const n2 = canAnneYani(k, n1); kisiYer(KISI.can, n2, 'saklan');
         a8Basla(); break;
       }
       case 'a9': { const via = ayar.via || 'can'; G.adim = 'a8'; a8Karar(Math.max(0, ['can', 'nermin', 'sor'].indexOf(via))); break; }
@@ -4841,7 +5260,7 @@
   function devamEt() { duraklat(false); if (!PNL.acik || PNL.devam) kilitIste(); }
   $('devamEtBtn').addEventListener('click', devamEt);
   $('bastanPauseBtn').addEventListener('click', () => { duraklat(false); bastan(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && G.basladi && !sonPanelAcik()) duraklat(true); });
+  document.addEventListener('visibilitychange', () => { fareSifirla(); if (document.hidden && G.basladi && !sonPanelAcik()) duraklat(true); });
 
   /* ================= DÖNGÜ ================= */
   let dunyaHata = 0;
@@ -4858,6 +5277,11 @@
     if (karakterHazir && G.sahne !== 'kapak') {
       if (!YURUYEN.has(bekci)) kontrol(dt);
       if (G.kilit) bekciYerle();
+      // ROTUS5 #6: denetim anları — kilit kalkınca (sahne/yürüyüş/kadraj bitti) ve set/kat değişince: yer açık mı
+      const setKat = SET + ':' + (kule ? kule.kat : '');
+      if ((G.kilitOnce && !G.kilit) || G.setKatOnce !== setKat) G.yerDenetle = true;
+      G.kilitOnce = G.kilit; G.setKatOnce = setKat;
+      if (G.yerDenetle && !G.kilit && !PNL.acik && !G.mini && !YURUYEN.has(bekci) && !G.tirman && !G.inisMerdiven) { G.yerDenetle = false; yerKurtar('denetim'); }
     }
     halilAdim();
     bakisAdim();
@@ -4932,7 +5356,7 @@
         hedef: $('hedef').textContent,
         // 2. Perde
         set: SET, perde2: !!G.perde2, kat: kule ? kule.kat : null, talked: (H.S.talked || []).slice(), out: H.S.out || null, halilMektup: !!H.S.halilMektup,
-        kule: Object.assign({}, KD), tirman: G.tirman ? +G.tirman.t.toFixed(3) : null, sarma: G.mini && G.mini.tip === 'sarma' ? +G.mini.u.toFixed(3) : null,
+        kule: Object.assign({}, KD), tirman: G.tirman ? +G.tirman.t.toFixed(3) : null, tirmanIlerleme: G.tirman ? +G.tirman.ilerleme.toFixed(3) : null, tirmanFaz: G.tirman ? G.tirman.faz : null, merdivenGec: G.tirman ? !!G.tirman.gec : null, sarma: G.mini && G.mini.tip === 'sarma' ? +G.mini.u.toFixed(3) : null,
         halilDurum: halil ? (halil.root.visible ? halil.durum : '-') : null, kisiPos: Object.fromEntries(['nermin', 'can', 'sevket'].map(t => [t, KISI[t] ? { x: +KISI[t].root.position.x.toFixed(2), z: +KISI[t].root.position.z.toFixed(2) } : null])),
         halilPos: halil ? { x: +halil.root.position.x.toFixed(2), y: +halil.root.position.y.toFixed(2), z: +halil.root.position.z.toFixed(2) } : null,
         ledger: $('ledgerText').textContent, fade: $('fade').classList.contains('show'), oyunAni: !OA.classList.contains('gizli'),
@@ -4982,7 +5406,7 @@
       for (let i = 0; i < n; i++) {
         oyunAdim(dt); kameraAdim(dt);
         kay.push({ y: +P.y.toFixed(4), gy: P.gy, x: +P.x.toFixed(4), z: +P.z.toFixed(4), zm: zemin(P.x, P.z), cx: +camera.position.x.toFixed(4), cy: +camera.position.y.toFixed(4), cz: +camera.position.z.toFixed(4),
-          km: +K.mesafe.toFixed(3), kn: K.neden, kr: +K.rayMesafe.toFixed(2), hiz: +P.hiz.toFixed(3), d: bekci && bekci.durum, ry: bekci ? +bekci.root.position.y.toFixed(4) : null, yon: +P.yon.toFixed(4) });
+          km: +K.mesafe.toFixed(3), kn: K.neden, kr: +K.rayMesafe.toFixed(2), kk: K.kayKam == null ? null : +K.kayKam.toFixed(3), kdi: K.denizIzin == null ? null : +K.denizIzin.toFixed(3), kay: P.kayYan || 0, fan: !!P.fanKare, blok: P.blok || 0, hy: K.hY == null ? null : +K.hY.toFixed(4), kyaw: +K.yaw.toFixed(4), hiz: +P.hiz.toFixed(3), d: bekci && bekci.durum, ry: bekci ? +bekci.root.position.y.toFixed(4) : null, yon: +P.yon.toFixed(4) });
       }
       for (const k in tus) tus[k] = false;
       return kay;
@@ -5004,6 +5428,15 @@
     ic2Noktalar: () => ic2Noktalar(),
     kuleNoktalar: () => (kule && kule.noktalar) || null,
     merdiven: t => merdivenNokta(t),
+    inisMerdiven: yukari => { G.kilit = true; return inisMerdivenle(!!yukari, () => { oyuncuKonum(P.x, P.z, P.yon); G.kilit = false; }); },
+    inisMerdivenYolu: () => inisMerdivenYolu(),
+    yerKayit: () => YER_KAYIT.slice(), cakismaKayit: () => CAKISMA_KAYIT.slice(), cakismaSil: () => { CAKISMA_KAYIT.length = 0; }, aciklik: (x, z) => aciklik(x, z),
+    merdivenGordu: v => { if (v != null) merdivenGordu = !!v; return merdivenGordu; },
+    merdivenKam: () => G.tirman ? G.tirman.kam : null,
+    merdivenYuru: yukari => merdivenYuru(!!yukari, () => { kuleKat(yukari ? 'lamba' : 'zemin'); G.kilit = false; }),
+    fare: () => ({ red: FARE.red, kabul: FARE.kabul, atla: FARE.atla, kilitli: bakisKilitli() }),
+    fareSifirla: () => fareSifirla(),
+    el: (ad, yan) => { const k = ad === 'halil' ? halil : ad === 'bekci' ? bekci : KISI[ad]; if (!k || !k.el) return null; try { const v = k.el(yan || 'R'); return { x: v.x, y: v.y, z: v.z }; } catch (e) { return null; } },
     kayit: () => ({ p2: durumOku(KAYIT2), p3: durumOku(KAYIT3), p4: durumOku(KAYIT4), sonlar: sonlarOku() }),
     perdeIndir: t => perdeIndir(t || 'K'),
     kaymaKapat: () => { P3.kaydi = 9; },
@@ -5019,6 +5452,8 @@
           oda: icModu ? (SET === 'kule' ? kuleIcinde(pos.x, pos.z) : odaBul(pos.x, pos.z) >= 0) : null };
         if (k !== bekci) { const b = basNoktasi(k), d = b.distanceTo(camera.position); if (d < 0.35) r.kameraBas.push([ad, +d.toFixed(2)]); }
       });
+      // ROTUS5 #7: plan düzleminde 0.35 m'den yakın iki görünür kök (amaçlı çift durumları dışında)
+      r.cakisma = cakismalar();
       if (icModu && !K.film) r.kameraOda = SET === 'kule' ? kuleIcinde(camera.position.x, camera.position.z) : odaBul(camera.position.x, camera.position.z) >= 0;
       return r;
     },
