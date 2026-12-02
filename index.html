@@ -357,6 +357,42 @@ footer .siradaki { display: block; width: max-content; margin-top: 18px; font-si
 .ozel-sinif figcaption { font-family: var(--display); font-weight: 600; font-size: 18px; line-height: 1.1; }
 .ozel-sinif small { display: block; font-family: var(--body); font-weight: 400; font-size: 14px; color: var(--mute); }
 @media (max-width: 860px) { .ozel-ic { grid-template-columns: minmax(0, 1fr); } .ozel-sahne { max-width: 440px; } }
+/* Oyun vitrini: Fener'in 3B oyunu. Gerçek oyun kareleri, fener ışığı süpürmesi. */
+.oyunvit { position: relative; padding: clamp(60px, 9vw, 110px) 0; overflow: hidden; isolation: isolate;
+  background: linear-gradient(var(--night), #071013 18%, #071013 82%, var(--night)); }
+.oyunvit::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 60% 50% at 70% 45%, rgba(233,179,79,.10), transparent 70%); }
+.oyunvit-ic { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: clamp(28px, 5vw, 70px); align-items: center; }
+.oyunvit .kicker { color: var(--brass); }
+.oyunvit h2 { font-family: var(--display); font-weight: 600; font-size: clamp(56px, 8vw, 104px); line-height: .95; margin: 6px 0 8px; }
+.oyunvit h2 em { color: var(--lamp); font-weight: 500; }
+.oyunvit-slogan { font-family: var(--display); font-size: clamp(24px, 2.6vw, 32px); color: var(--lamp); margin: 0 0 16px; font-style: italic; }
+.oyunvit-giris { margin: 0 0 18px; max-width: 34em; color: #d8ccb4; }
+.oyunvit-dug { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; margin: 4px 0 14px; }
+.oyunvit-not { margin: 0; font-size: 15px; color: var(--mute); }
+.ekran { position: relative; display: block; aspect-ratio: 16 / 9; width: 100%; border-radius: 10px; overflow: hidden; cursor: pointer;
+  background: #05090b; box-shadow: 0 0 0 1px rgba(201,160,99,.35), 0 30px 80px rgba(0,0,0,.7), 0 0 120px rgba(233,179,79,.08); }
+.ekran img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.04);
+  animation: ekranKare 25s infinite; }
+.ekran img:nth-child(1) { animation-delay: 0s; } .ekran img:nth-child(2) { animation-delay: 5s; } .ekran img:nth-child(3) { animation-delay: 10s; }
+.ekran img:nth-child(4) { animation-delay: 15s; } .ekran img:nth-child(5) { animation-delay: 20s; }
+@keyframes ekranKare { 0% { opacity: 0; transform: scale(1.04); } 4% { opacity: 1; } 20% { opacity: 1; } 24% { opacity: 0; transform: scale(1.12); } 100% { opacity: 0; } }
+.ekran::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 55%, rgba(5,9,11,.75)), radial-gradient(ellipse 90% 80% at 50% 50%, transparent 60%, rgba(5,9,11,.55)); }
+.ekran-isik { position: absolute; inset: -40%; z-index: 1; pointer-events: none; mix-blend-mode: screen;
+  background: conic-gradient(from 0deg at 50% 50%, transparent 0 40deg, rgba(255,214,140,.16) 52deg, transparent 64deg 360deg);
+  animation: ekranIsik 9s linear infinite; }
+@keyframes ekranIsik { to { transform: rotate(360deg); } }
+.ekran-oyna { position: absolute; left: 50%; top: 50%; z-index: 2; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%;
+  display: grid; place-items: center; background: rgba(5,9,11,.55); box-shadow: inset 0 0 0 1px rgba(233,179,79,.8), 0 0 40px rgba(233,179,79,.25);
+  backdrop-filter: blur(2px); transition: transform .3s, background .3s; }
+.ekran-oyna svg { width: 30px; height: 30px; margin-left: 5px; fill: var(--lamp); }
+.ekran:hover .ekran-oyna, .ekran:focus-visible .ekran-oyna { transform: scale(1.08); background: rgba(233,179,79,.22); }
+.ekran-etiket { position: absolute; left: 16px; bottom: 12px; z-index: 2; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: rgba(239,230,209,.75); }
+@media (max-width: 860px) { .oyunvit-ic { grid-template-columns: minmax(0, 1fr); } .oyunvit-ekran { order: -1; } }
+/* fişte ikinci düğme: kâğıt zeminde koyu */
+.fis .btn.oyun-btn { background: #1d3338; color: var(--lamp); box-shadow: inset 0 0 0 1px rgba(233,179,79,.45); }
+.fis .btn.oyun-btn:hover { background: #24414a; box-shadow: 0 16px 40px rgba(29,51,56,.35); }
 
 </style>
 </head>
@@ -369,6 +405,7 @@ footer .siradaki { display: block; width: max-content; margin-top: 18px; font-si
     </a>
     <ul>
       <li><a href="#vitrin">Yedinci Kat</a></li>
+      <li><a href="#oyun">Fener Oyunu</a></li>
       <li><a href="#sahneler">Sahneler</a></li>
       <li><a href="#raf">Raflar</a></li>
       <li><a href="#nasil">Nasıl okunur?</a></li>
@@ -419,6 +456,39 @@ footer .siradaki { display: block; width: max-content; margin-top: 18px; font-si
         <figure><img src="yedinci-kat/gorseller/sinif_buyucu_kadin.webp" alt="" width="96" height="96" loading="lazy"><figcaption>Büyücü<small>Orta</small></figcaption></figure>
       </div>
       <a class="btn" href="yedinci-kat/">Zindana in <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
+
+<section class="oyunvit" id="oyun" aria-labelledby="oyun-baslik">
+  <div class="wrap oyunvit-ic">
+    <div class="oyunvit-yazi reveal">
+      <p class="kicker">Yeni · Kitaptan oyuna</p>
+      <h2 id="oyun-baslik">Fener <em>Oyunu</em></h2>
+      <p class="oyunvit-slogan">Kitabın içinde yürü.</p>
+      <p class="oyunvit-giris">Ekim 1962, fırtına gecesi. Akça Ada Feneri'nin bekçisi olarak adada dolaş, kulübenin kapısını aç, sarmal merdivenden lamba odasına çık. Hikâye kitaptakiyle aynı; kararları yine sen veriyorsun.</p>
+      <ul class="ozel-ozellik">
+        <li><b>3 perde</b>, 8 son: kitabın tamamı</li>
+        <li><b>Üçüncü şahıs</b>: yürü, bak, dokun, seç</li>
+        <li><b>Tarayıcıda</b> oynanır, kurulum yok</li>
+      </ul>
+      <div class="oyunvit-dug">
+        <a class="btn" href="oyun/fener/">Oyna <span aria-hidden="true">→</span></a>
+        <a class="btn ghost" href="kitaplar/fener/index.html">Önce kitabı oku</a>
+      </div>
+      <p class="oyunvit-not">Bilgisayarda klavye ve fareyle en iyisi; telefonda dokunmatik kontroller var. Sesli oyna. İlerlemen tarayıcında saklanır.</p>
+    </div>
+    <div class="oyunvit-ekran reveal">
+      <a class="ekran" href="oyun/fener/" aria-label="Fener Oyunu: oyna">
+        <img src="oyun/fener/img/vitrin_ada.webp" alt="Fırtınada Akça Ada Feneri, kulübe ve iskele" width="1280" height="720">
+        <img src="oyun/fener/img/vitrin_lojman.webp" alt="" width="1280" height="720" loading="lazy">
+        <img src="oyun/fener/img/vitrin_kule.webp" alt="" width="1280" height="720" loading="lazy">
+        <img src="oyun/fener/img/vitrin_iskele.webp" alt="" width="1280" height="720" loading="lazy">
+        <img src="oyun/fener/img/vitrin_gece.webp" alt="" width="1280" height="720" loading="lazy">
+        <span class="ekran-isik" aria-hidden="true"></span>
+        <span class="ekran-oyna" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></span>
+        <span class="ekran-etiket">Oyundan görüntüler</span>
+      </a>
     </div>
   </div>
 </section>
@@ -624,7 +694,7 @@ footer .siradaki { display: block; width: max-content; margin-top: 18px; font-si
       <p class="slogan">${esc(b.slogan)}</p>
       <p class="tan">${esc(b.tanitim)}</p>
       <dl class="satirlar"><div><dt>${t.tur}</dt><dd>${esc((b.tur || []).join(" · "))}</dd></div><div><dt>${t.sure}</dt><dd>${esc(b.okumaSuresi)}</dd></div>${soon ? "" : `<div><dt>${t.bulunan}</dt><dd>${got} / ${b.sonSayisi} ${t.son}</dd></div>`}</dl>
-      <div class="alt-sira">${soon ? "" : `<button type="button" class="btn" id="fis-ac">${got ? t.yeniden : t.oku} <span aria-hidden="true">→</span></button><span class="fis-like"></span>`}
+      <div class="alt-sira">${soon ? "" : `<button type="button" class="btn" id="fis-ac">${got ? t.yeniden : t.oku} <span aria-hidden="true">→</span></button>${b.oyun && !en ? `<a class="btn oyun-btn" href="${esc(b.oyun.adres)}">${esc(b.oyun.etiket)} <span aria-hidden="true">→</span></a>` : ""}<span class="fis-like"></span>`}
         <span class="damga">${soon ? esc(b.cikis || t.yakinda) : `${b.sonSayisi} ${t.son.toLocaleUpperCase(en ? "en" : "tr")}`}</span></div>`;
     if (!soon) {
       $("#fis-ac").addEventListener("click", () => openBook(b, row.querySelector(`.kt[data-id="${CSS.escape(b.id)}"] img`)));

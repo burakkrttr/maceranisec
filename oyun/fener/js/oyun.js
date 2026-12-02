@@ -1163,7 +1163,7 @@
     istemAnahtar = anahtar;
     const kutu = $('istem'); kutu.innerHTML = '';
     istemler.forEach(it => {
-      const b = el('button', 'chip' + (it.koyu ? ' dark' : '')); b.type = 'button';
+      const b = el('button', 'chip'); b.type = 'button';
       b.appendChild(el('kbd', '', it.tus)); b.append(it.yazi);
       b.addEventListener('click', () => { if (!kilitli()) etkiles(it.tus); });
       kutu.appendChild(b);
@@ -2331,7 +2331,7 @@
         const d = el('div', 'kart');
         d.appendChild(el('div', 'decide', 'Ne yapacaksın?'));
         secs.forEach((x, n) => {
-          const b = el('button', 'ch' + (x.c.dark ? ' dark' : '')); b.type = 'button'; b.dataset.secim = String(n + 1);
+          const b = el('button', 'ch'); b.type = 'button'; b.dataset.secim = String(n + 1);
           b.appendChild(el('span', 'no', String(n + 1))); b.append(x.c.t);
           b.addEventListener('click', () => secimYap(n));
           d.appendChild(b);
@@ -2878,10 +2878,20 @@
     actKart(2, true);
     setTimeout(() => { actKart(2, false); document.body.classList.add('on'); notlariCiz(); b1Basla(); }, 2600);
   }
+  // Kapakta perde atlama (hazır durumlar, bayrak kutuları) yalnızca ?test=1 ile: oyuncu hikâyede neyin önemli olduğunu görmesin.
+  // Oyuncu yalnızca ulaştığı perdeye «devam et» düğmesini görür.
+  const KAPAK_TEST = /[?&]test=1(&|$)/.test(location.search);
+  function kapakAtlamayiGizle(kutu, varKayit) {
+    if (KAPAK_TEST) return true;
+    if (!varKayit) { kutu.hidden = true; return false; }
+    kutu.querySelectorAll('.sec, .kendi, .small, #bas2Btn, #bas3Btn').forEach(e => { e.style.display = 'none'; });
+    return true;
+  }
   function perde2KapakHazir() {
     const kutu = $('perde2'); if (!kutu) return;
     kutu.hidden = false;
     const v = durumOku(KAYIT2), d2 = $('devam2Btn'), b2 = $('bas2Btn');
+    if (!kapakAtlamayiGizle(kutu, v)) return;
     if (v && d2) { d2.hidden = false; d2.disabled = false; d2.onclick = () => perde2Kapaktan(durumOku(KAYIT2)); }
     if (b2) { b2.disabled = false; b2.onclick = () => { const r = document.querySelector('input[name=p2son]:checked'); hazirBirinciPerde(r ? r.value : 'verdi'); perde2Kapaktan(null); }; }
   }
@@ -3793,6 +3803,7 @@
     const kutu = $('perde3'); if (!kutu) return;
     kutu.hidden = false;
     const v = durumOku(KAYIT4) || durumOku(KAYIT3), d3 = $('devam3Btn'), b3 = $('bas3Btn');
+    if (!kapakAtlamayiGizle(kutu, v)) return;
     if (v && d3) { d3.hidden = false; d3.disabled = false; d3.onclick = () => perde3Kapaktan(durumOku(KAYIT4) || durumOku(KAYIT3)); }
     if (b3) { b3.disabled = false; b3.onclick = () => perde3Kapaktan(hazirIkinciPerde()); }
     const kendi = $('p3kendi');

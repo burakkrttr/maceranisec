@@ -30,6 +30,7 @@ window.KATALOG = {
       kapak: "kitaplar/fener/img/kapak.jpg",
       adres: "kitaplar/fener/index.html",
       sonAnahtari: "fener-sonlar",
+      oyun: { adres: "oyun/fener/", etiket: "3B oyununu oyna" },
       gorseller: ["kitaplar/fener/img/acilis.jpg", "kitaplar/fener/img/cizim.jpg", "kitaplar/fener/img/halil.jpg", "kitaplar/fener/img/kapi.jpg", "kitaplar/fener/img/lamba.jpg", "kitaplar/fener/img/lojman.jpg", "kitaplar/fener/img/mektup.jpg", "kitaplar/fener/img/mercek.jpg", "kitaplar/fener/img/oda.jpg", "kitaplar/fener/img/safak.jpg", "kitaplar/fener/img/sevket.jpg", "kitaplar/fener/img/telsiz.jpg"],
       sirt: { renk: "#1d3338", yazi: "#e9b34f", yukseklik: 300, kalinlik: 50 }
     },
