@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fener · 3B</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f1ebdd;--dim:rgba(9,14,18,.82);--gold:#ffd27a;--rust:#c8553d;--line:rgba(241,235,221,.16)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#05090b;color:var(--ink);font:18px/1.6 "EB Garamond",Georgia,serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#sahne{position:fixed;inset:0;background:#05090b}
+#sahne canvas{display:block;width:100%;height:100%;touch-action:none}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(0,0,0,.55) 100%)}
+#su{display:none;position:fixed;left:-5%;right:-5%;bottom:-10%;height:120%;pointer-events:none;z-index:1;transform:translateY(100%);opacity:0;
+  background:linear-gradient(180deg,rgba(210,225,232,.8) 0%,rgba(40,80,96,.72) 5%,rgba(12,34,44,.78) 35%,rgba(3,10,14,.88) 100%);border-radius:45% 55% 0 0/10% 14% 0 0}
+#serp{display:none;position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(ellipse at 50% 110%,rgba(225,236,242,.85),rgba(225,236,242,.25) 45%,transparent 75%)}
+#fade{position:fixed;inset:0;z-index:4;background:#04080a;opacity:0;pointer-events:none;transition:opacity 1s}
+#fade.show{opacity:1}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.ui{position:fixed;z-index:2}
+.gizli{display:none!important}
+#ledger{top:14px;left:14px;padding:10px 14px;background:var(--dim);border:1px solid var(--line);border-radius:10px;font-size:15px;line-height:1.35;opacity:0;transition:opacity .6s;pointer-events:none}
+#ledger b{display:block;font:600 13px "Cormorant Garamond",serif;letter-spacing:.06em;color:var(--gold)}
+#tools{top:14px;right:14px;display:flex;gap:8px;opacity:0;transition:opacity .6s}
+#tools button{min-height:44px;padding:0 14px;background:var(--dim);border:1px solid var(--line);border-radius:10px;font-size:15px}
+body.on #ledger,body.on #tools{opacity:1}
+body:not(.on) #tools{pointer-events:none}
+#hedef{top:16px;left:50%;transform:translateX(-50%);max-width:min(520px,calc(100% - 420px));text-align:center;font-style:italic;font-size:17px;line-height:1.35;color:#ffe7b5;text-shadow:0 1px 8px #000,0 0 2px #000;pointer-events:none;opacity:0;transition:opacity .6s}
+#hedef.show{opacity:1}
+#hedef small{display:block;font:500 13px "Cormorant Garamond",serif;letter-spacing:.06em;color:var(--gold);font-style:normal;opacity:.85}
+#istem{left:50%;bottom:24vh;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px}
+.chip{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 18px 6px 8px;background:var(--dim);border:1px solid rgba(255,210,122,.5);border-radius:999px;font-size:17px;white-space:nowrap;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+.chip kbd{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border-radius:8px;background:var(--gold);color:#1a1408;font:600 16px "Cormorant Garamond",serif}
+.chip.dark{border-color:rgba(200,85,61,.7)}.chip.dark kbd{background:var(--rust);color:#fff}
+#panel{left:50%;bottom:0;transform:translate(-50%,105%);width:min(780px,100%);max-height:60vh;overflow-y:auto;padding:22px clamp(18px,4vw,34px) 20px;background:linear-gradient(180deg,rgba(9,14,18,.80),rgba(9,14,18,.95));border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;transition:transform .5s ease,opacity .5s;opacity:0;pointer-events:none;z-index:3;-webkit-user-select:text;user-select:text}
+#panel.acik{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+#panel.acik.hide{transform:translate(-50%,calc(100% - 52px))}
+#panel.kagit{background:#efe6d0;color:#2a2117;border-color:#cdbf9c}
+#panel.kagit #panelAlt{background:linear-gradient(180deg,rgba(239,230,208,0),#efe6d0 30%)}
+#panel.kagit #title{color:#2a2117}#panel.kagit #time{color:#8a5a1c}
+#panel.kagit #text .q{color:#5a3412;border-left-color:#8a5a1c}
+#hideBtn{position:absolute;top:8px;right:12px;min-height:36px;padding:0 10px;background:none;border:0;font-size:14px;opacity:.7}
+#title{font:600 30px/1.1 "Cormorant Garamond",serif;margin:0 0 10px;color:#fff;padding-right:110px}
+#time{font:500 14px "Cormorant Garamond",serif;letter-spacing:.08em;color:var(--gold);margin-bottom:4px}
+#text p{margin:0 0 12px;opacity:0;transform:translateY(6px);transition:opacity .7s,transform .7s}
+#text p.in,#text .q.in,#text .kind.in{opacity:1;transform:none}
+#text .q{margin:4px 0 14px;padding:4px 0 4px 16px;border-left:2px solid var(--gold);font:600 25px/1.3 Caveat,cursive;color:#ffe7b5;opacity:0;transition:opacity .7s}
+#panelAlt{position:sticky;bottom:-20px;padding:10px 0 12px;margin-bottom:-12px;background:linear-gradient(180deg,rgba(9,14,18,0),rgba(9,14,18,.95) 30%);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:6px}
+#panelAlt .ipucu{font-size:14px;opacity:.6}
+.big{min-height:52px;padding:0 28px;border-radius:10px;border:0;background:var(--gold);color:#1a1408;font:600 20px "Cormorant Garamond",serif;letter-spacing:.04em}
+.big:disabled{opacity:.55;cursor:default}
+.mini{padding:14px 16px;border:1px solid rgba(255,210,122,.35);border-radius:12px;background:rgba(0,0,0,.25)}
+.mini p{margin:0 0 8px;font-size:16px;line-height:1.35}
+.dots{display:flex;gap:10px;margin:6px 0 10px;justify-content:center}
+.dots i{width:22px;height:22px;border-radius:50%;border:2px solid rgba(241,235,221,.4);transition:background .2s,transform .2s}
+.dots i.lit{background:#9fc3d6;border-color:#9fc3d6}
+.dots i.seven{border-color:var(--rust)}
+.dots i.seven.lit{background:var(--rust);transform:scale(1.2)}
+.meter{position:relative;height:22px;border-radius:11px;background:rgba(255,255,255,.1);overflow:hidden;margin:4px 0 12px}
+.meter .zone{position:absolute;top:0;bottom:0;left:38%;width:26%;background:rgba(124,214,140,.45)}
+.meter .needle{position:absolute;top:-2px;bottom:-2px;width:4px;margin-left:-2px;background:#fff;border-radius:2px}
+.msg{min-height:1.4em;font-style:italic;color:#ffe7b5;text-align:center}
+#oyunAni{left:50%;bottom:12px;padding:10px 14px;transform:translateX(-50%);width:min(470px,calc(100% - 24px));background:rgba(9,14,18,.86);text-align:center}
+#oyunAni .satir{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#oyunAni .big{min-height:44px;font-size:18px;padding:0 22px}
+#oyunAni .small{font-size:13px;opacity:.6}
+#oyunAni .ikinci{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:none;font-size:16px}
+.kart{margin-top:10px;display:grid;gap:10px}
+.decide{font:600 14px "Cormorant Garamond",serif;letter-spacing:.12em;color:var(--gold);text-transform:uppercase}
+.ch{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;min-height:48px;padding:11px 16px;background:rgba(255,210,122,.08);border:1px solid rgba(255,210,122,.35);border-radius:10px;font-size:17px;line-height:1.35;transition:background .2s}
+.ch:hover{background:rgba(255,210,122,.18)}
+.ch.dark{border-color:rgba(200,85,61,.55);background:rgba(200,85,61,.08)}
+.ch .no{flex:none;display:inline-grid;place-items:center;width:26px;height:26px;margin-top:1px;border-radius:50%;background:var(--gold);color:#1a1408;font:600 15px "Cormorant Garamond",serif}
+body.dokunmatik .ch .no{display:none}
+.end{margin-top:6px;border-top:1px solid var(--line);padding-top:14px}
+.end h3{font:600 15px "Cormorant Garamond",serif;letter-spacing:.08em;color:var(--gold);margin:14px 0 6px}
+.end ul{margin:0;padding-left:18px}.end li{margin-bottom:6px}
+.end .son{font:600 34px "Cormorant Garamond",serif;text-align:center;margin:18px 0 10px;letter-spacing:.2em}
+.kind{font:500 14px "Cormorant Garamond",serif;letter-spacing:.1em;color:var(--rust);margin-bottom:2px;opacity:0;transition:opacity .7s}
+#cover{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 50% 30%,rgba(11,18,22,.25),rgba(11,18,22,.88));transition:opacity 1s}
+#cover.gone{opacity:0;pointer-events:none}
+.card{width:min(600px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;padding:clamp(20px,4vw,38px);background:rgba(9,14,18,.8);backdrop-filter:blur(4px);border:1px solid var(--line);border-radius:16px}
+.series{font:500 14px "Cormorant Garamond",serif;letter-spacing:.14em;color:var(--gold)}
+h1{font:600 clamp(56px,11vw,84px)/.95 "Cormorant Garamond",serif;margin:4px 0 2px}
+.by{font-style:italic;opacity:.75;margin-bottom:16px}
+.card p{margin:0 0 12px;font-size:17px}
+.rule{font:600 24px/1.3 Caveat,cursive;color:#ffe7b5;margin:14px 0 18px}
+.rule span{display:block;font:500 14px "Cormorant Garamond",serif;letter-spacing:.06em;color:var(--gold)}
+.small{font-size:14px;opacity:.65;margin-top:12px}
+.tuslar{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:16px 0 0;font-size:15px;opacity:.85}
+.tuslar kbd{font:600 14px "Cormorant Garamond",serif;color:var(--gold);letter-spacing:.04em;white-space:nowrap}
+body.dokunmatik .masaustu,body:not(.dokunmatik) .dokunmaya{display:none}
+#perde2{margin:14px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}
+#perde2 .ikinciBtn{display:block;width:100%;min-height:46px;margin:8px 0 0;padding:0 16px;border-radius:10px;border:1px solid rgba(255,210,122,.5);background:rgba(255,210,122,.08);font:600 18px "Cormorant Garamond",serif}
+#perde2 .ikinciBtn:disabled{opacity:.5;cursor:default}
+#perde2 [hidden]{display:none!important}
+#perde2 .sec{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 0;font-size:15px}
+#perde2 .sec label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
+#perde2 .sec input{accent-color:var(--gold);width:18px;height:18px}
+#perde2 .baslik{font:600 14px "Cormorant Garamond",serif;letter-spacing:.1em;color:var(--gold)}
+#perde2 .small{margin:6px 0 0}
+/* 3. Perde kutusu (2. Perde kutusuyla aynı görünüm) */
+#perde3{margin:14px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}
+#perde3 .ikinciBtn{display:block;width:100%;min-height:46px;margin:8px 0 0;padding:0 16px;border-radius:10px;border:1px solid rgba(255,210,122,.5);background:rgba(255,210,122,.08);font:600 18px "Cormorant Garamond",serif}
+#perde3 .ikinciBtn:disabled{opacity:.5;cursor:default}
+#perde3 [hidden]{display:none!important}
+#perde3 .sec{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 0;font-size:15px}
+#perde3 .sec label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
+#perde3 .sec input{accent-color:var(--gold);width:18px;height:18px}
+#perde3 .baslik{font:600 14px "Cormorant Garamond",serif;letter-spacing:.1em;color:var(--gold)}
+#perde3 .small{margin:6px 0 0}
+#perde3 .kendi{margin:6px 0 0;padding:8px 10px;border:1px dashed var(--line);border-radius:10px}
+#perde3 .kendi select{min-height:34px;background:#0c1216;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;font-size:15px;padding:0 6px}
+/* 3. Perde son kartı */
+.son3 .sonBtn{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.son3 .ikinciBtn{min-height:52px;padding:0 20px;border-radius:10px;border:1px solid var(--line);background:none;font:600 18px "Cormorant Garamond",serif}
+.son3 ul.sonlar{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:4px}
+.son3 ul.sonlar li{display:flex;align-items:baseline;gap:8px;font-size:16px;opacity:.55}
+.son3 ul.sonlar li.bulundu{opacity:1}.son3 ul.sonlar li.bu{color:#ffe7b5}
+.son3 ul.sonlar .isaret{display:inline-block;width:18px;color:var(--gold);font-weight:600}
+.son3 ul.sonlar small{font-size:13px;opacity:.7}
+.dots.isaret{min-height:22px}.dots.isaret i.uzun{width:46px;border-radius:11px}
+#hata{margin:10px 0 0;padding:10px 12px;border:1px solid rgba(200,85,61,.6);border-radius:10px;background:rgba(200,85,61,.12);font-size:15px;line-height:1.4}
+#hata button{margin-top:8px;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-size:15px}
+#actcard{position:fixed;inset:0;z-index:4;display:grid;place-items:center;text-align:center;pointer-events:none;opacity:0;transition:opacity 1.2s}
+#actcard.show{opacity:1}
+#actcard div{font:600 clamp(40px,7vw,64px)/1 "Cormorant Garamond",serif;text-shadow:0 2px 20px #000}
+#actcard span{display:block;font:500 18px "Cormorant Garamond",serif;letter-spacing:.2em;color:var(--gold);margin-bottom:10px}
+#notes{top:70px;right:14px;width:min(340px,calc(100% - 28px));max-height:60vh;overflow-y:auto;padding:16px 18px;background:#efe6d0;color:#2a2117;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5);display:none;z-index:4}
+#notes.open{display:block}
+#notes h2{font:600 22px "Cormorant Garamond",serif;margin:0 0 8px}
+#notes li{font:500 21px/1.25 Caveat,cursive;margin-bottom:10px}
+#notes .empty{font-style:italic;opacity:.6}
+#toast{left:50%;top:64px;transform:translateX(-50%);padding:10px 18px;background:rgba(255,210,122,.95);color:#1a1408;border-radius:999px;font-size:16px;opacity:0;transition:opacity .4s;pointer-events:none;max-width:calc(100% - 32px);text-align:center;z-index:4}
+#toast.show{opacity:1}
+#ipucu{left:14px;bottom:12px;font-size:14px;opacity:.55;pointer-events:none}
+#duraklat{position:fixed;inset:0;z-index:6;display:grid;place-items:center;padding:16px;background:rgba(4,8,10,.6)}
+#duraklat .card{width:min(440px,100%);text-align:center}
+#duraklat h2{font:600 36px "Cormorant Garamond",serif;margin:0 0 14px}
+#duraklat .ikinciBtn{display:block;margin:12px auto 0;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:none;font-size:16px}
+#duraklat label{display:block;font-size:15px;margin:14px 0 4px;opacity:.8}
+#duraklat input[type=range]{width:100%;accent-color:var(--gold)}
+#duraklat .tuslar{text-align:left}
+/* dokunmatik */
+#dokun{position:fixed;inset:0;z-index:1;touch-action:none;display:none}
+body.dokunmatik.on.serbest #dokun{display:block}
+#joy{position:absolute;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;border:2px solid rgba(241,235,221,.35);background:rgba(9,14,18,.35);pointer-events:none}
+#joyK{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,210,122,.55);border:2px solid rgba(255,210,122,.9)}
+.dbtn{position:fixed;z-index:2;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,210,122,.7);background:rgba(9,14,18,.7);font:600 22px "Cormorant Garamond",serif;display:none;touch-action:none}
+body.dokunmatik.on.serbest .dbtn{display:block}
+#btnE{right:calc(18px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom))}
+#btnKos{right:calc(100px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:64px;height:64px;font-size:16px}
+#btnKos.aktif{background:rgba(255,210,122,.85);color:#1a1408}
+#btnE:disabled{opacity:.35}
+body.dokunmatik #istem{bottom:calc(200px + env(safe-area-inset-bottom))}
+body.dokunmatik #oyunAni{bottom:calc(190px + env(safe-area-inset-bottom))}
+body.dokunmatik #ipucu{display:none}
+@media(max-width:760px){#hedef{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));max-width:calc(100% - 28px);font-size:15px}
+  body.dokunmatik #hedef{top:86px;bottom:auto}}
+@media(max-width:600px){html,body{font-size:17px}#title{font-size:26px}#ledger{font-size:13px;padding:8px 10px}#tools button{padding:0 10px;font-size:14px}#panel{max-height:58vh}.chip{font-size:16px}}
+@media(max-height:480px){#panel{max-height:72vh}#title{font-size:24px}body.dokunmatik #istem{bottom:120px}body.dokunmatik #oyunAni{bottom:12px;width:min(420px,calc(100% - 220px))}#btnE{bottom:96px}#btnKos{bottom:16px}body.dokunmatik #hedef{top:14px;max-width:calc(100% - 420px)}#toast{top:14px}}
+@media(prefers-reduced-motion:reduce){#text p,#text .q{transition:none}}
+/* v3: daha derli toplu hikâye paneli — sahne görünsün (metin aynı, panel içinde kayar) */
+#panel{width:min(680px,100%);max-height:44vh;padding:16px clamp(16px,3.5vw,28px) 14px}
+#panel #text{font-size:17px;line-height:1.5}
+#text p{margin:0 0 9px}
+#title{font-size:25px;margin:0 0 6px}
+#text .q{font-size:22px;margin:2px 0 10px}
+#panel.gecik.acik{transition-delay:.6s}
+@media(min-width:1000px) and (min-aspect-ratio:13/10){
+  #panel{left:auto;right:18px;bottom:18px;transform:translate(0,calc(100% + 40px));width:min(460px,33vw);max-height:min(64vh,600px);border-bottom:1px solid var(--line);border-radius:14px}
+  #panel.acik{transform:none}
+  #panel.acik.hide{transform:translate(0,calc(100% - 34px))}
+  #panel.kagit{left:50%;right:auto;transform:translate(-50%,calc(100% + 40px));width:min(620px,60vw)}
+  #panel.kagit.acik{transform:translate(-50%,0)}
+}
+@media(max-width:600px){#panel{max-height:42vh;padding-top:12px}#title{font-size:22px;padding-right:96px}#panel #text{font-size:16px}}
+@media(max-height:480px){#panel{max-height:62vh}}
+</style>
+</head>
+<body>
+<div id="sahne"></div>
+<div id="vig"></div>
+<div id="su"></div>
+<div id="serp"></div>
+<div id="dokun"><div id="joy"><div id="joyK"></div></div></div>
+<button class="dbtn" id="btnKos" type="button" aria-label="Koşmayı aç/kapat">Koş</button>
+<button class="dbtn" id="btnE" type="button" aria-label="Etkileşim">E</button>
+<div class="ui" id="ledger"><b>KAYIT DEFTERİ</b><span id="ledgerText"></span></div>
+<div class="ui" id="tools">
+  <button id="notesBtn" type="button">Defter</button>
+  <button id="soundBtn" type="button">Ses: açık</button>
+  <button id="pauseBtn" type="button" aria-label="Duraklat">❚❚</button>
+</div>
+<div class="ui" id="notes"><h2>Not defterin</h2><ul id="notesList"></ul></div>
+<div class="ui" id="hedef"></div>
+<div class="ui" id="toast"></div>
+<div class="ui" id="istem"></div>
+<div class="ui mini gizli" id="oyunAni"></div>
+<div class="ui" id="ipucu"></div>
+<div class="ui" id="panel" role="dialog" aria-live="polite">
+  <button id="hideBtn" type="button">Sahneyi gör ▾</button>
+  <div id="time"></div>
+  <h2 id="title"></h2>
+  <div id="text"></div>
+  <div id="choices"></div>
+  <div id="panelAlt"><span class="ipucu" id="panelIpucu"></span><button class="big" id="devamBtn" type="button">Devam ▸</button></div>
+</div>
+<div id="fade"></div>
+<div id="actcard"><div><span>BİRİNCİ PERDE</span>Fırtına Gelirken</div></div>
+<div id="duraklat" class="gizli">
+  <div class="card">
+    <h2>Duraklatıldı</h2>
+    <button class="big" id="devamEtBtn" type="button">Devam et</button>
+    <button class="ikinciBtn" id="bastanPauseBtn" type="button">Baştan başla</button>
+    <label for="hassas">Fare / bakış hassasiyeti</label>
+    <input type="range" id="hassas" min="0.3" max="2.5" step="0.1" value="1">
+    <div class="tuslar masaustu"><kbd>W A S D / oklar</kbd><span>yürü</span><kbd>Shift</kbd><span>koş</span><kbd>Fare</kbd><span>bak</span><kbd>E</kbd><span>etkileşim / devam</span><kbd>N · M</kbd><span>not defteri · ses</span><kbd>Esc</kbd><span>duraklat</span></div>
+  </div>
+</div>
+<div id="cover">
+  <div class="card">
+    <div class="series">KENDİ MACERANI SEÇ · OYUN</div>
+    <h1>Fener</h1>
+    <div class="by">Burak Karatatar</div>
+    <p>Ekim 1962. Akça Ada Feneri'nin yeni bekçisisin. Eski bekçi Rıza Usta iki ay önce bir fırtına gecesi kayboldu ve Ayvalık'ta herkes onun düşmediğini fısıldıyor.</p>
+    <p>Bu gece yine fırtına var. Gece yarısı bir gemi geçecek ve kapına üç yabancı gelecek. Her birinin bir sırrı var. Işığı yakmak da söndürmek de senin elinde.</p>
+    <div class="rule"><span>Rıza Usta'nın kuralı:</span>Denizde ne görürsen, önce yaz.</div>
+    <button class="big" id="startBtn" type="button" disabled>Ada yükleniyor…</button>
+    <div id="hata" hidden></div>
+    <div id="perde2" hidden>
+      <div class="baslik">İKİNCİ PERDE · SIRLAR</div>
+      <button class="ikinciBtn" id="devam2Btn" type="button" hidden disabled>2. Perde'den devam et</button>
+      <div class="sec" role="radiogroup" aria-label="Birinci Perde nasıl bitti?">
+        <label><input type="radio" name="p2son" value="verdi" checked>Halil'i Şevket'e verdin</label>
+        <label><input type="radio" name="p2son" value="belirsiz">Belirsiz kaldın</label>
+        <label><input type="radio" name="p2son" value="sakla">Halil'i sakladın</label>
+      </div>
+      <button class="ikinciBtn" id="bas2Btn" type="button" disabled>2. Perde'den başla</button>
+      <p class="small">Birinci Perde'yi oynamadan başlar: o perdedeki kararlar senin yerine hazır seçimlerle verilmiş sayılır (yalnızca perdenin nasıl bittiğini sen seçersin).</p>
+    </div>
+    <div id="perde3" hidden>
+      <div class="baslik">ÜÇÜNCÜ PERDE · FIRTINANIN ZİRVESİ</div>
+      <button class="ikinciBtn" id="devam3Btn" type="button" hidden disabled>3. Perde'den devam et</button>
+      <div class="sec" role="radiogroup" aria-label="İkinci Perde nasıl bitti?">
+        <label><input type="radio" name="p3hazir" value="mektup" checked>Mektup kulede, defter sende</label>
+        <label><input type="radio" name="p3hazir" value="kelepce">Halil kelepçeli, telsiz sustu</label>
+        <label><input type="radio" name="p3hazir" value="bilmez">Hiçbir şey bilmiyorsun</label>
+        <label><input type="radio" name="p3hazir" value="sevket">Şevket'in gözünde</label>
+        <label><input type="radio" name="p3hazir" value="kendi">Kendi ayarım</label>
+      </div>
+      <div class="kendi" id="p3kendi" hidden>
+        <div class="sec" role="radiogroup" aria-label="Halil">
+          <label><input type="radio" name="p3via" value="verdi" checked>Halil'i verdin</label>
+          <label><input type="radio" name="p3via" value="belirsiz">Belirsiz kaldın</label>
+          <label><input type="radio" name="p3via" value="sakla">Halil'i sakladın</label>
+        </div>
+        <div class="sec">
+          <label><input type="checkbox" data-bayrak="MEKTUP">Rıza'nın mektubu</label>
+          <label><input type="checkbox" data-bayrak="MEKTUP_SAKLI">Mektup kulede saklı</label>
+          <label><input type="checkbox" data-bayrak="KOD">Işık kodunu biliyorsun</label>
+          <label><input type="checkbox" data-bayrak="KANAL6">6. kanal</label>
+          <label><input type="checkbox" data-bayrak="TELSIZ_BOZUK">Telsiz susturuldu</label>
+          <label><input type="checkbox" data-bayrak="DEFTER">Ziya'nın defteri</label>
+          <label><input type="checkbox" data-bayrak="RIZA_GERCEK">Halil gördüklerini anlattı</label>
+          <label><input type="checkbox" data-bayrak="MURETTEBAT">Gemideki dokuz kişi</label>
+        </div>
+        <div class="sec">
+          <label>Şevket <select id="p3sevket"><option>-2</option><option>-1</option><option selected>0</option><option>1</option><option>2</option><option>3</option></select></label>
+          <label>Halil <select id="p3halil"><option>-3</option><option>-2</option><option>-1</option><option selected>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+        </div>
+      </div>
+      <button class="ikinciBtn" id="bas3Btn" type="button" disabled>3. Perde'den başla</button>
+      <p class="small">İlk iki perdeyi oynamadan başlar: İkinci Perde'nin nasıl bittiğini (Halil, mektup, kod, telsiz, defter, ilişkiler) sen seçersin.</p>
+    </div>
+    <div class="tuslar masaustu"><kbd>W A S D / oklar</kbd><span>yürü</span><kbd>Shift</kbd><span>koş</span><kbd>Fare</kbd><span>etrafına bak</span><kbd>E</kbd><span>etkileşim, metni geç</span><kbd>N · M</kbd><span>not defteri · ses</span><kbd>Esc</kbd><span>duraklat</span></div>
+    <div class="tuslar dokunmaya"><kbd>Sol başparmak</kbd><span>yürü</span><kbd>Sağ taraf</kbd><span>sürükleyerek bak</span><kbd>E · Koş</kbd><span>etkileşim · koşmayı aç/kapat</span></div>
+    <p class="small">Birinci Perde demosu · Üçüncü şahıs, gerçek zamanlı · Sesli oynamanı öneririm.</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+/* Betik yükleyici: ?sahte=1 → kutu dünya ve kapsül karakterler (test). Sıra korunur. */
+(function () {
+  var F = window.F = window.F || {};
+  // ?sahte=1 → hepsi sahte · ?sahte=dunya,icmekan,kule,karakter → yalnız sayılanlar sahte (virgülle birleşir)
+  // Sahte dosyalar her zaman en sona yüklenir: yalnızca gerçeği eksik olan modülü üstlenirler.
+  var m = /[?&]sahte=([^&]*)/.exec(location.search), v = m ? decodeURIComponent(m[1]).split(',') : [];
+  var hepsi = v.indexOf('1') >= 0, sahte = function (ad) { return hepsi || v.indexOf(ad) >= 0; };
+  F.SAHTE = { dunya: sahte('dunya'), icmekan: sahte('icmekan'), karakter: sahte('karakter'), kule: sahte('kule') };
+  F.yuklemeHatalari = [];
+  var liste = (F.SAHTE.karakter ? [] : ['js/karakter_veri.js', 'js/karakter.js']).concat(['js/sahte_karakter.js'])
+    .concat(F.SAHTE.dunya ? [] : ['js/dunya.js']).concat(F.SAHTE.icmekan ? [] : ['js/icmekan.js']).concat(F.SAHTE.kule ? [] : ['js/kule.js']).concat(['js/sahte_dunya.js']);
+  liste.push('js/hikaye.js', 'js/oyun.js');
+  liste.forEach(function (src) {
+    var s = document.createElement('script');
+    s.src = src; s.async = false;
+    s.onerror = function () { F.yuklemeHatalari.push(src); };
+    document.body.appendChild(s);
+  });
+})();
+</script>
+</body>
+</html>
